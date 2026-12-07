@@ -149,7 +149,7 @@ test("Eingang 1 auf 1 bar, Ausgang 2 hat 6: p2 folgt p1 nach unten und bleibt do
 });
 
 test("p1 = p2: die Manschette geht in die Mitte, beide Wege zu, nichts ändert sich", () => {
-  for (const s0 of [1, -1, 0.7]) {
+  for (const s0 of [1, 0.7, 0.3]) {   // from below the cuff vents on its way up: that is the test below
     const z = zustand(s0, b(3), b(3));
     lauf(z, 0.05, b(3));
     assert.equal(z.s, 0, `von ${s0}`);
