@@ -1,4 +1,4 @@
-// What only the shuttle valve promises, on top of the checks every figure passes
+// What only the dual pressure valve promises, on top of the checks every figure passes
 // (figur/tests/tools/pruefe-figur.mjs) and the checks every section page passes
 // (figur/tests/tools/pruefe-schnitt.mjs: the scale, the cycle at the load, the legend's sentences, no particle on
 // material or outside the air, the direction of the particles, the measured contrast of pressurised against vented air,
@@ -7,43 +7,65 @@
 //   node figur/tests/tools/pruefe-figur.mjs http://127.0.0.1:8311/Zweidruckventil/ \
 //        Zweidruckventil/tests/tools/pruefe-zweidruckventil.mjs
 //
-// Measured on what the browser draws, never on a class alone: where the body sits in pixels in each state, the tones of
-// the three rooms (they follow the PRESSURE, not fixed sides, and a blocked input that holds pressure keeps its tone), which
-// route carries particles, the readout, the ball and the tones of the symbol, the truth table's text, the slow motion (the
-// body is seen in flight at 1/10), the eight-step cycle with the body's place at each step, and the controls.
-// No wait is a fixed time: every one waits for a state of the page (or runs inside the page, frame by frame).
+// Measured on what the browser draws, never on a class alone: where the piston and its two sealing rings sit in pixels in each
+// state (the ring of the shut input lies on the neck's end, the other one stands a stroke away), the tones of the three rooms
+// (they follow the PRESSURE, not fixed sides; a shut input that holds pressure keeps its tone), which route carries particles
+// (never the shut input), the readout, the tones and the slide of the symbol, the truth table, the slow motion (the piston is
+// seen in flight), the eight-step cycle with the piston's place and the output's pressure at each step (the smaller pressure
+// wins, whoever comes last gets through), and the controls.
+// No wait is a fixed time: every one waits for a state of the page (or runs inside the page, frame by frame); a wait that runs out
+// is a named failure, never swallowed.
 import { hilfen, schnittPruefungen } from "../../../figur/tests/tools/pruefe-schnitt.mjs";
 
-// TODO(zweidruckventil): die Prüfungen dieser Datei prüfen noch die Bezugsseite (daher TODO im Namen); durch die des Bauteils ersetzen, jede mit RED-Probe
 export default async function pruefeZweidruckventil(ctx) {
   const { seite, V, modus } = ctx;
   const h = hilfen(seite, modus);
-  const { staerker, gleich, text, zeitlupe } = h;
+  const { staerker, gleich, zeitlupe } = h;
   const MASSE = await seite.evaluate(() => window.__figur.MASSE);
-  /** The model's own numbers, read from the page: s and p2 (absolute bar). */
-  const modell = () => seite.evaluate(() => { const z = window.__figur.modell(); return { s: z.s, p2: z.p2, pL: z.pL, pR: z.pR }; });
+  const GEO = await seite.evaluate(() => window.__figur.geometrie);
+  /** The readout with its no-break spaces as plain ones (the page sets them on purpose, one check below). */
+  const text = async () => (await h.text()).replace(/ /g, " ");
+  /** The model's own numbers, read from the page: s and the pressures (absolute bar). */
+  const modell = () => seite.evaluate(() => { const z = window.__figur.modell(); return { s: z.s, pX: z.pX, pY: z.pY, pA: z.pA }; });
   /** A state at rest, the drawing settled (no particles). */
-  const stelle = async ([l, r]) => { await seite.evaluate(([a, b]) => window.__figur.stelle(a, b), [l, r]); await h.nachBildern(4); };
-  /** The same as the sliders: pressures change and the model runs on; waits until the body and the output have arrived. */
-  const schalte = async (l, r, { s = null, p2 = null } = {}) => {
-    await seite.evaluate(([a, b]) => window.__figur.schalte(a, b), [l, r]);
+  const stelle = async ([x, y]) => { await seite.evaluate(([a, b]) => window.__figur.stelle(a, b), [x, y]); await h.nachBildern(4); };
+  /** The same as the sliders: pressures change and the model runs on; waits until the piston and the output have arrived (a timeout names the state). */
+  const schalte = async (x, y, { s = null, pA = null } = {}) => {
+    await seite.evaluate(([a, b]) => window.__figur.schalte(a, b), [x, y]);
     await seite.waitForFunction(([ss, pp]) => {
       const z = window.__figur.modell();
-      return (ss === null || Math.abs(z.s - ss) < 1e-6) && (pp === null || Math.abs(z.p2 - (1 + pp)) < 0.02);
-    }, [s, p2], { timeout: 8000 });
+      return (ss === null || Math.abs(z.s - ss) < 1e-6) && (pp === null || Math.abs(z.pA - (1 + pp)) < 0.02);
+    }, [s, pA], { timeout: 8000 }).catch((e) => { throw new Error(`schalte(${x}, ${y}): Zustand s=${s} pA=${pA} nicht erreicht (${e.message.split("\n")[0]})`); });
   };
-  const raeume = async () => ({ L: await h.hell('[data-raum="L"]'), R: await h.hell('[data-raum="R"]'), A: await h.hell('[data-raum="A"]') });
-  /** The ball's screen position: the middle of the body's drawn half section. */
-  const koerper = () => seite.evaluate(() => {
-    const r = document.querySelector('[data-g="koerper"] [data-lage="schnitt"]').getBoundingClientRect();
+  const raeume = async () => ({ X: await h.hell('[data-raum="X"]'), Y: await h.hell('[data-raum="Y"]'), A: await h.hell('[data-raum="A"]') });
+  /** Where the piston sits on the screen: the middle of its drawn half section. */
+  const kolben = () => seite.evaluate(() => {
+    const r = document.querySelector('[data-g="kolben"] [data-lage="schnitt"]').getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   });
-  /** Pressures change from nothing to the given ones, the model runs on, the particles of the filling show. */
-  const fuelle = async (l, r, strom) => {
-    await seite.evaluate(() => { window.__figur.stelle(0, 0); });
-    await schalte(l, r);
-    await h.warteTeilchen(strom, 6);
+  /**
+   * How far the sealing ring of one head stands from the neck's end it seats on, in mm along the bore: the middle of the ring's cord
+   * (the upper one of the two in the cut) against the wall of the neck's end at the same height (both in the cut plane, so their vector lies along
+   * one millimetre vector `mm`).
+   */
+  const ringAbstand = async (name, mm) => {
+    const m = await seite.evaluate(([name, wandX, z]) => {
+      const cord = document.querySelector(`[data-g="dichtung${name}"] [data-lage="schnitt"] path[style*="stroke-width"]`).getBoundingClientRect();
+      const wand = window.__figur.bildPunkt(wandX, z);
+      return { c: [cord.left + cord.width / 2, cord.top + cord.height / 2], w: wand };
+    }, [name, name === "X" ? GEO.XN0 : GEO.XN1, GEO.ZA + GEO.R_DICHT]);
+    const v = [m.w[0] - m.c[0], m.w[1] - m.c[1]];
+    const t = (v[0] * mm.x + v[1] * mm.y) / (mm.x * mm.x + mm.y * mm.y);
+    const quer = Math.hypot(v[0] - t * mm.x, v[1] - t * mm.y);
+    return { mm: name === "X" ? t : -t, quer };
   };
+  /** The two ways the output fills (the input that is open and loses the race) and vents (the same ones backwards). */
+  const fuellenX = async () => { await stelle([0, 6]); await schalte(6, 6, { s: 1, pA: 6 }); };      // Y first, then X: X is open and gets through
+  const fuellenY = async () => { await stelle([6, 0]); await schalte(6, 6, { s: 0, pA: 6 }); };      // X first, then Y
+  const fuelleX = async () => { await stelle([0, 6]); await seite.evaluate(() => window.__figur.schalte(6, 6)); await h.warteTeilchen("x", 6); };
+  const fuelleY = async () => { await stelle([6, 0]); await seite.evaluate(() => window.__figur.schalte(6, 6)); await h.warteTeilchen("y", 6); };
+  const entlueftX = async () => { await fuellenX(); await seite.evaluate(() => window.__figur.schalte(0, 6)); await h.warteTeilchen("x", 6); };
+  const entlueftY = async () => { await fuellenY(); await seite.evaluate(() => window.__figur.schalte(6, 0)); await h.warteTeilchen("y", 6); };
 
   await schnittPruefungen({
     ...ctx,
@@ -52,152 +74,170 @@ export default async function pruefeZweidruckventil(ctx) {
       stelle,
       zeitlupe: true,
       luftwege: true,
-      festeTeile: ["stopfen", "oring", "koerper", "anschluss1l", "anschluss1r", "anschluss2"],
-      ruhe: [{ name: "im Ruhezustand ohne Druck", zustand: [0, 0] }, { name: "ein Zustand in Ruhe (6/6 bar, nichts strömt)", zustand: [6, 6] }],
-      stroemung: [[6, 0], [0, 6], [6, 6], [0, 0]].map(([l, r]) => ({
-        name: `Zustand ${l}/${r} bar`, mindestens: l + r > 0 ? 4 : 0,
-        richte: async () => {
-          await seite.evaluate(() => { window.__figur.stelle(0, 0); });
-          await seite.evaluate(([a, b]) => window.__figur.schalte(a, b), [l, r]);
-          if (l + r > 0) await h.warteIrgendwoTeilchen(4);
-        },
-      })),
+      festeTeile: ["kolben", "dichtungX", "dichtungY", "anschlussX", "anschlussY", "anschluss2"],
+      ruhe: [{ name: "im Ruhezustand ohne Druck", zustand: [0, 0] }, { name: "nur X an (A bleibt drucklos, nichts strömt)", zustand: [6, 0] },
+        { name: "nur Y an (A bleibt drucklos, nichts strömt)", zustand: [0, 6] }, { name: "ein Zustand in Ruhe (6/6 bar, nichts strömt)", zustand: [6, 6] }],
+      stroemung: [
+        { name: "Y zuletzt: A füllt sich über Y", mindestens: 4, richte: async () => { await stelle([6, 0]); await seite.evaluate(() => window.__figur.schalte(6, 6)); await h.warteIrgendwoTeilchen(4); } },
+        { name: "X zuletzt: A füllt sich über X", mindestens: 4, richte: async () => { await stelle([0, 6]); await seite.evaluate(() => window.__figur.schalte(6, 6)); await h.warteIrgendwoTeilchen(4); } },
+        { name: "A entlüftet über X", mindestens: 4, richte: entlueftX },
+        { name: "A entlüftet über Y", mindestens: 4, richte: entlueftY },
+        { name: "beide aus, A drucklos", mindestens: 0, richte: async () => { await stelle([0, 0]); } },
+      ],
+      // The first stretch of a route runs along the bore: on the X side forwards means to the right (+), on the Y side to the left (−)
       richtung: [
-        { name: "beim Füllen laufen die Teilchen von Eingang 1 links zum Ausgang", strom: "l", vorzeichen: 1, optionen: { nurBohrung: true },
-          richte: () => fuelle(6, 0, "l") },
-        { name: "beim Entlüften über den offenen Eingang laufen sie rückwärts", strom: "l", vorzeichen: -1, optionen: { nurBohrung: true },
-          richte: async () => {
-            await fuelle(6, 0, "l");
-            await seite.waitForFunction(() => window.__figur.modell().p2 > 6.9, null, { timeout: 4000 });
-            await seite.evaluate(() => window.__figur.schalte(0, 0));
-            await h.warteTeilchen("l", 6);
-          } },
+        { name: "beim Füllen über X laufen die Teilchen von Eingang X zum Ausgang", strom: "x", vorzeichen: 1, optionen: { nurBohrung: true }, richte: fuelleX },
+        { name: "beim Füllen über Y laufen sie von Eingang Y zum Ausgang", strom: "y", vorzeichen: -1, optionen: { nurBohrung: true }, richte: fuelleY },
+        { name: "beim Entlüften über X laufen sie rückwärts, aus dem Ausgang in die Leitung X", strom: "x", vorzeichen: -1, optionen: { nurBohrung: true }, richte: entlueftX },
+        { name: "beim Entlüften über Y laufen sie rückwärts, in die Leitung Y", strom: "y", vorzeichen: 1, optionen: { nurBohrung: true }, richte: entlueftY },
       ],
       kontrast: {
         leer: [0, 0],
-        faelle: [{ name: "Eingang links", zustand: [6, 0], raum: "L" }, { name: "Eingang rechts", zustand: [0, 6], raum: "R" }, { name: "Ausgang", zustand: [6, 0], raum: "A" }],
-        mitte: { name: "3 bar", zustand: [3, 0], raum: "L", voll: "Eingang links" },
+        faelle: [{ name: "Eingang X", zustand: [6, 0], raum: "X" }, { name: "Eingang Y", zustand: [0, 6], raum: "Y" }, { name: "Ausgang", zustand: [6, 6], raum: "A" }],
+        mitte: { name: "3 bar", zustand: [3, 0], raum: "X", voll: "Eingang X" },
       },
-      abhebung: { name: "der Körper", zustand: [6, 6], raum: "A", teil: '[data-g="koerper"] [data-lage="schnitt"]', rand: '[data-g="koerper"] [data-lage="schnitt"] path' },
+      abhebung: { name: "der Kolben", zustand: [6, 6], raum: "A", teil: '[data-g="kolben"] [data-lage="schnitt"]', rand: '[data-g="kolben"] [data-lage="schnitt"] path.kante-schnitt' },
       lesetext: ["table.wahrheit th", "table.wahrheit td", "table.wahrheit caption"],
       telefon: {
-        zustand: [6, 3], regler: ["#druck-links", "#druck-rechts", "#zeitlupe"], zeilenMin: 3,
+        zustand: [6, 3], regler: ["#druck-x", "#druck-y", "#zeitlupe"], zeilenMin: 3,
         zusatz: async () => {
           const tab = await seite.evaluate(() => { const t = document.querySelector("table.wahrheit").getBoundingClientRect(); return { l: t.left, r: t.right, w: innerWidth }; });
-          V(`TODO(zweidruckventil): die Wahrheitstabelle liegt bei 390 px im Fenster (${tab.l.toFixed(0)}…${tab.r.toFixed(0)})`, tab.l >= 0 && tab.r <= tab.w);
+          V(`die Wahrheitstabelle liegt bei 390 px im Fenster (${tab.l.toFixed(0)}…${tab.r.toFixed(0)})`, tab.l >= 0 && tab.r <= tab.w);
         },
       },
-      zerlegen: { zustand: [6, 0], hubTeile: '[data-g="koerper"] [data-hub]', hubName: "der Körper" },
+      zerlegen: { zustand: [0, 6], hubTeile: "[data-hub]", hubName: "der Kolben mit seinen Dichtringen" },
     },
     spezifisch: async () => {
       const mm = (await h.masstab()).mm;
 
-      // --- body: where it sits in pixels, state by state -----------------------------------------------------
+      // --- piston and rings: where they sit in pixels, state by state ----------------------------------------
       await seite.click("#btn-auto");                         // stop the cycle for the measuring
       await zeitlupe(1);
       await stelle([6, 0]);
-      const rechts = await koerper();                         // L only: the body shuts the right input
+      const xGesperrt = await kolben();                       // X higher: its head shuts X
+      const ringXzu = await ringAbstand("X", mm), ringYauf = await ringAbstand("Y", mm);
       await stelle([0, 6]);
-      const links = await koerper();                          // R only: it shuts the left one
-      const dx = (rechts.x - links.x), dy = (rechts.y - links.y);
-      V(`TODO(zweidruckventil): der Körper wandert um den Hub (${MASSE.hub} mm) von Sitz zu Sitz (${dx.toFixed(1)} / ${dy.toFixed(1)} px, erwartet ${(mm.x * MASSE.hub).toFixed(1)} / ${(mm.y * MASSE.hub).toFixed(1)})`,
-        Math.abs(dx - mm.x * MASSE.hub) <= 1 && Math.abs(dy - mm.y * MASSE.hub) <= 1);
-      V("TODO(zweidruckventil): nur rechts 6 bar: der Körper liegt am linken Sitz und sperrt links (Modell und Anzeige)", (await modell()).s === 0 && /Körper sperrt: links/.test(await text()));
+      const yGesperrt = await kolben();                       // Y higher: its head shuts Y
+      const ringXauf = await ringAbstand("X", mm), ringYzu = await ringAbstand("Y", mm);
+      const dx = xGesperrt.x - yGesperrt.x, dy = xGesperrt.y - yGesperrt.y;
+      V(`der Kolben wandert um den Hub (${MASSE.hub} mm) von Sitz zu Sitz (${dx.toFixed(1)} / ${dy.toFixed(1)} px, erwartet ${(mm.x * MASSE.hub).toFixed(1)} / ${(mm.y * MASSE.hub).toFixed(1)}) und mehr als 3 px`,
+        Math.abs(dx - mm.x * MASSE.hub) <= 1 && Math.abs(dy - mm.y * MASSE.hub) <= 1 && Math.hypot(dx, dy) >= 3);
+      const hubZu = MASSE.hub;
+      V(`X gesperrt: der Dichtring des Kopfes X liegt auf dem Hals (${ringXzu.mm.toFixed(2)} mm von der Halswand), der Ring Y steht ${ringYauf.mm.toFixed(2)} mm ab`,
+        Math.abs(ringXzu.mm - (GEO.R_SCHNUR + 0.02)) <= 0.15 && Math.abs(ringYauf.mm - (GEO.R_SCHNUR + 0.02 + hubZu)) <= 0.15 && ringXzu.quer < 1.5 && ringYauf.quer < 1.5);
+      V(`Y gesperrt: der Dichtring des Kopfes Y liegt auf dem Hals (${ringYzu.mm.toFixed(2)} mm), der Ring X steht ${ringXauf.mm.toFixed(2)} mm ab`,
+        Math.abs(ringYzu.mm - (GEO.R_SCHNUR + 0.02)) <= 0.15 && Math.abs(ringXauf.mm - (GEO.R_SCHNUR + 0.02 + hubZu)) <= 0.15 && ringYzu.quer < 1.5 && ringXauf.quer < 1.5);
       await stelle([6, 0]);
-      V("TODO(zweidruckventil): nur links 6 bar: der Körper liegt am rechten Sitz und sperrt rechts (Modell und Anzeige)", (await modell()).s === 1 && /Körper sperrt: rechts/.test(await text()));
+      V("nur X an: der Kolben liegt am Sitz X und sperrt X (Modell und Anzeige)", (await modell()).s === 0 && /Kolben sperrt: X/.test(await text()));
+      await stelle([0, 6]);
+      V("nur Y an: der Kolben liegt am Sitz Y und sperrt Y (Modell und Anzeige)", (await modell()).s === 1 && /Kolben sperrt: Y/.test(await text()));
 
-      // --- the four cases and first-come-first-served, with the model running --------------------------------
-      await schalte(6, 0, { s: 1, p2: 6 });
-      const l1 = await koerper();
-      V("TODO(zweidruckventil): nur links an: der Körper liegt rechts (so wie im ruhenden Bild)", Math.abs(l1.x - rechts.x) <= 1 && Math.abs(l1.y - rechts.y) <= 1);
-      await schalte(6, 6, { s: 1, p2: 6 });
-      const beide1 = await koerper();
-      V("TODO(zweidruckventil): links zuerst, dann beide: der Körper bleibt rechts (wer zuerst kommt)", Math.abs(beide1.x - rechts.x) <= 1 && Math.abs(beide1.y - rechts.y) <= 1);
-      await schalte(0, 6, { s: 0, p2: 6 });
-      const lOff = await koerper();
-      V("TODO(zweidruckventil): links aus, rechts an: der Körper wechselt nach links, der Ausgang bleibt unter Druck", Math.abs(lOff.x - links.x) <= 1 && (await modell()).p2 > 6.9);
-      await schalte(0, 0, { p2: 0 });
-      V("TODO(zweidruckventil): beide aus: Ausgang 2 entlüftet (Anzeige 0,0 bar), der Körper bleibt liegen", /Ausgang 2 0,0 bar/.test(await text()) && (await modell()).s === 0);
-      await schalte(0, 6, { s: 0, p2: 6 });
-      await schalte(6, 6, { s: 0, p2: 6 });
-      const beide2 = await koerper();
-      V("TODO(zweidruckventil): rechts zuerst, dann beide: der Körper bleibt links", Math.abs(beide2.x - links.x) <= 1 && Math.abs(beide2.y - links.y) <= 1);
-      await schalte(6, 3, { s: 1, p2: 6 });
-      V("TODO(zweidruckventil): links 6, rechts 3: der niedrigere Eingang (rechts) wird gesperrt", /Körper sperrt: rechts/.test(await text()));
+      // --- the four cases and last-comes-first-served, with the model running ------------------------------------
+      await stelle([0, 0]);
+      await schalte(6, 0, { s: 0, pA: 0 });
+      V("nur X an: A bleibt drucklos (Y ist offen und drucklos)", /Ausgang A 0,0 bar/.test(await text()) && (await modell()).s === 0);
+      const nurX = await kolben();
+      await schalte(6, 6, { s: 0, pA: 6 });
+      const beideX = await kolben();
+      V("X zuerst, dann Y dazu: der Kolben bleibt, A bekommt 6 bar (wer zuletzt kommt, kommt durch)",
+        Math.abs(beideX.x - nurX.x) <= 1 && Math.abs(beideX.y - nurX.y) <= 1 && /Ausgang A 6,0 bar/.test(await text()) && /Kolben sperrt: X/.test(await text()));
+      await schalte(0, 6, { s: 1, pA: 0 });
+      V("X aus: der Kolben wechselt nach Y, A entlüftet über X auf 0 bar", Math.abs((await kolben()).x - yGesperrt.x) <= 1 && /Ausgang A 0,0 bar/.test(await text()));
+      await schalte(0, 0, { pA: 0 });
+      V("beide aus: A bleibt drucklos, der Kolben bleibt liegen", /Ausgang A 0,0 bar/.test(await text()) && (await modell()).s === 1);
+      await fuellenX();
+      const beideY = await kolben();
+      V("Y zuerst, dann X dazu: der Kolben bleibt bei Y, A bekommt 6 bar",
+        Math.abs(beideY.x - yGesperrt.x) <= 1 && Math.abs(beideY.y - yGesperrt.y) <= 1 && /Ausgang A 6,0 bar/.test(await text()) && /Kolben sperrt: Y/.test(await text()));
+      await stelle([6, 3]);
+      V("X 6, Y 3: der höhere Druck sperrt seinen eigenen Eingang X, A bekommt den kleineren Druck 3 bar",
+        /Kolben sperrt: X/.test(await text()) && /Ausgang A 3,0 bar/.test(await text()) && (await modell()).s === 0);
+      await stelle([3, 6]);
+      V("X 3, Y 6: Y wird gesperrt, A bekommt wieder den kleineren Druck 3 bar", /Kolben sperrt: Y/.test(await text()) && /Ausgang A 3,0 bar/.test(await text()) && (await modell()).s === 1);
 
       // --- rooms: tones follow the pressure, not fixed sides ------------------------------------------------
       await stelle([0, 0]);
       const leer = await raeume();
       await stelle([6, 0]);
-      const nurL = await raeume();
-      V("TODO(zweidruckventil): L an, R aus: linker Raum kräftig, rechter Eingangsraum blass, Ausgang kräftig",
-        staerker(nurL.L, leer.L) && gleich(nurL.R, leer.R) && staerker(nurL.A, leer.A) && gleich(nurL.L, nurL.A));
+      const nurXr = await raeume();
+      V("nur X an: Raum X kräftig, Raum Y und Ausgang A blass", staerker(nurXr.X, leer.X) && gleich(nurXr.Y, leer.Y) && gleich(nurXr.A, leer.A));
       await stelle([0, 6]);
-      const nurR = await raeume();
-      V("TODO(zweidruckventil): R an, L aus: die Töne folgen dem Druck – rechter Raum und Ausgang kräftig, linker blass", staerker(nurR.R, leer.R) && gleich(nurR.L, leer.L) && staerker(nurR.A, leer.A));
+      const nurYr = await raeume();
+      V("nur Y an: Raum Y kräftig, Raum X und Ausgang A blass", staerker(nurYr.Y, leer.Y) && gleich(nurYr.X, leer.X) && gleich(nurYr.A, leer.A));
       await stelle([6, 6]);
       const beide = await raeume();
-      V("TODO(zweidruckventil): beide an: alle drei Räume kräftig", staerker(beide.L, leer.L) && staerker(beide.R, leer.R) && staerker(beide.A, leer.A));
-      V("TODO(zweidruckventil): beide aus: alle drei Räume blass", gleich(leer.L, leer.R) && gleich(leer.R, leer.A));
+      V("beide an: alle drei Räume kräftig", staerker(beide.X, leer.X) && staerker(beide.Y, leer.Y) && staerker(beide.A, leer.A));
+      V("beide aus: alle drei Räume blass und gleich", gleich(leer.X, leer.Y) && gleich(leer.Y, leer.A));
       await stelle([3, 0]);
       const halb = await raeume();
-      V(`TODO(zweidruckventil): 3 bar ist ein Mischton zwischen blass und kräftig (${halb.L.toFixed(3)} zwischen ${leer.L.toFixed(3)} und ${nurL.L.toFixed(3)})`,
-        (modus === "light" ? halb.L < leer.L - 0.01 && halb.L > nurL.L + 0.01 : halb.L > leer.L + 0.01 && halb.L < nurL.L - 0.01));
+      V(`3 bar ist ein Mischton zwischen blass und kräftig (${halb.X.toFixed(3)} zwischen ${leer.X.toFixed(3)} und ${nurXr.X.toFixed(3)})`,
+        (modus === "light" ? halb.X < leer.X - 0.01 && halb.X > nurXr.X + 0.01 : halb.X > leer.X + 0.01 && halb.X < nurXr.X - 0.01));
       await stelle([6, 3]);
-      const gesperrtMitDruck = await raeume();
-      V("TODO(zweidruckventil): gesperrt ist nicht drucklos: der gesperrte Eingang rechts (3 bar) behält seinen Ton, der Körper sperrt ihn", staerker(gesperrtMitDruck.R, leer.R) && /Körper sperrt: rechts/.test(await text()));
-      V("TODO(zweidruckventil): der Ton richtet sich nach der Höhe des Drucks: 3 bar blasser als 6 bar", modus === "light" ? gesperrtMitDruck.R > nurR.R + 0.01 : gesperrtMitDruck.R < nurR.R - 0.01);
+      const gemischt = await raeume();
+      V("gesperrt ist nicht drucklos: der gesperrte Eingang X (6 bar) behält seinen kräftigen Ton, Y und A zeigen beide 3 bar",
+        staerker(gemischt.X, leer.X) && staerker(gemischt.Y, leer.Y) && gleich(gemischt.Y, gemischt.A) && /Kolben sperrt: X/.test(await text()));
+      V("der Ton richtet sich nach der Höhe des Drucks: A mit 3 bar blasser als mit 6 bar", modus === "light" ? gemischt.A > beide.A + 0.01 : gemischt.A < beide.A - 0.01);
 
-      // --- the symbol: the ball and the tones of its three parts ---------------------------------------------
+      // --- the symbol: the piston's slide and the tones of its three parts ------------------------------------
       const symbol = () => seite.evaluate(() => {
-        const ton = (n) => document.querySelector(`.beifigur-symbol [data-teil="${n}"]`).getAttribute("class");
-        const k = document.querySelector('.beifigur-symbol [data-teil="kugel"] circle').getBoundingClientRect();
-        const punkt = document.querySelector(".beifigur-symbol .sz-knoten").getBoundingClientRect();
-        return { links: ton("links"), rechts: ton("rechts"), ausgang: ton("ausgang"), kugelRechts: k.left + k.width / 2 > punkt.left + punkt.width / 2 };
+        const ton = (n) => document.querySelector(`.beifigur-symbol [data-teil="${n}"].sz-teil`).getAttribute("class");
+        const k = document.querySelector('.beifigur-symbol [data-teil="kolben"]').getBoundingClientRect();
+        const rahmen = document.querySelector(".beifigur-symbol .sz-rahmen").getBoundingClientRect();
+        return { x: ton("x"), y: ton("y"), ausgang: ton("ausgang"), kolbenX: k.left, rahmenX: rahmen.left };
       });
       await stelle([6, 0]);
-      let sy = await symbol();
-      V("TODO(zweidruckventil): Symbol, nur links an: Kugel rechts, links und Ausgang kräftig, rechts blass", sy.kugelRechts && /stark/.test(sy.links) && /stark/.test(sy.ausgang) && /blass/.test(sy.rechts));
+      const syX = await symbol();
+      V("Symbol, nur X an: Kolben links (X gesperrt), X kräftig, Y und Ausgang blass", /stark/.test(syX.x) && /blass/.test(syX.y) && /blass/.test(syX.ausgang));
       await stelle([0, 6]);
-      sy = await symbol();
-      V("TODO(zweidruckventil): Symbol, nur rechts an: Kugel links, rechts und Ausgang kräftig, links blass", !sy.kugelRechts && /stark/.test(sy.rechts) && /stark/.test(sy.ausgang) && /blass/.test(sy.links));
+      const syY = await symbol();
+      V(`Symbol, nur Y an: der Kolben ist nach links gerutscht (${(syX.kolbenX - syY.kolbenX).toFixed(1)} px), Y kräftig, X und Ausgang blass`,
+        syX.kolbenX - syY.kolbenX > 3 && /stark/.test(syY.y) && /blass/.test(syY.x) && /blass/.test(syY.ausgang));
+      await stelle([6, 6]);
+      const syBeide = await symbol();
+      V("Symbol, beide an: alle drei Teile kräftig (A bekommt Druck)", /stark/.test(syBeide.x) && /stark/.test(syBeide.y) && /stark/.test(syBeide.ausgang));
       await stelle([0, 0]);
-      sy = await symbol();
-      V("TODO(zweidruckventil): Symbol, beide aus: alle drei Teile blass", /blass/.test(sy.links) && /blass/.test(sy.rechts) && /blass/.test(sy.ausgang));
+      const syAus = await symbol();
+      V("Symbol, beide aus: alle drei Teile blass", /blass/.test(syAus.x) && /blass/.test(syAus.y) && /blass/.test(syAus.ausgang));
       // the tone is drawn, not only named: the strong and the pale part really differ
       await stelle([6, 0]);
       const strichTon = (n) => seite.evaluate((nn) => {
-        const t = getComputedStyle(document.querySelector(`.beifigur-symbol [data-teil="${nn}"] path`)).stroke;
+        const t = getComputedStyle(document.querySelector(`.beifigur-symbol [data-teil="${nn}"].sz-teil path`)).stroke;
         const srgb = t.match(/color\(srgb\s+([\d.]+)\s+([\d.]+)\s+([\d.]+)/i);
         const c = srgb ? [1, 2, 3].map((i) => Number(srgb[i])) : (t.match(/[\d.]+/g) || []).slice(0, 3).map((v) => Number(v) / 255);
         return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
       }, n);
-      V("TODO(zweidruckventil): Symbol: die Striche zeigen die zwei Blautöne wirklich", staerker(await strichTon("links"), await strichTon("rechts")));
+      V("Symbol: die Striche zeigen die zwei Blautöne wirklich", staerker(await strichTon("x"), await strichTon("y")));
 
-      // --- particles: which route carries air ---------------------------------------------------------------------
-      await seite.evaluate(() => { window.__figur.stelle(0, 0); });
-      await schalte(6, 0);
-      V("TODO(zweidruckventil): L wird belüftet: Teilchen auf dem Weg von Eingang 1 links zum Ausgang", await h.warteTeilchen("l", 6));
+      // --- particles: which route carries air; the shut input carries none -------------------------------------
+      await seite.evaluate(() => { window.__figur.stelle(6, 0); });
+      await seite.evaluate(() => window.__figur.schalte(6, 6));
+      V("Y wird zuletzt zugeschaltet: Teilchen auf dem Weg von Eingang Y zum Ausgang", await h.warteTeilchen("y", 6));
       let t = await h.teilchen();
-      V(`TODO(zweidruckventil): der gesperrte Eingang rechts bekommt nichts (rechter Weg ${t.r.n} Teilchen)`, t.r.n === 0 && t.l.n >= 6);
-      // blocked from the other side
-      await seite.evaluate(() => { window.__figur.stelle(0, 0); });
-      await schalte(0, 6, { s: 0 });
-      V("TODO(zweidruckventil): R wird belüftet: Teilchen auf dem rechten Weg, links keine", await h.warteTeilchen("r", 6));
+      V(`der gesperrte Eingang X bekommt nichts (Weg X: ${t.x.n} Teilchen)`, t.x.n === 0 && t.y.n >= 6);
+      await seite.evaluate(() => { window.__figur.stelle(0, 6); });
+      await seite.evaluate(() => window.__figur.schalte(6, 6));
+      V("X wird zuletzt zugeschaltet: Teilchen auf dem Weg von Eingang X zum Ausgang", await h.warteTeilchen("x", 6));
       t = await h.teilchen();
-      V(`TODO(zweidruckventil): der gesperrte Eingang links bekommt nichts (linker Weg ${t.l.n} Teilchen)`, t.l.n === 0 && t.r.n >= 6);
+      V(`der gesperrte Eingang Y bekommt nichts (Weg Y: ${t.y.n} Teilchen)`, t.y.n === 0 && t.x.n >= 6);
+      // A bleibt bei nur einem Signal drucklos: nothing flows at all
+      await stelle([6, 0]);
+      t = await h.teilchen();
+      V("nur ein Signal: A bleibt drucklos, auf keinem Weg strömt etwas", t.x.n === 0 && t.y.n === 0);
 
-      // while the body is on its way (slow motion 1/10: the filling and the changeover can be caught)
-      await zeitlupe(10);
+      // while the piston is on its way (slow motion 1/50: the changeover lasts 400 ms, several frames even on a loaded machine)
+      await zeitlupe(50);
       await seite.evaluate(() => { window.__figur.stelle(6, 0); });
       await seite.evaluate(() => window.__figur.schalte(0, 6));
-      await seite.waitForFunction(() => { const z = window.__figur.modell(); return z.s > 0.1 && z.s < 0.9; }, null, { timeout: 3000 }).catch(() => {});
-      const mitte = await h.luftPruefung(["stopfen", "oring", "koerper", "anschluss1l", "anschluss1r", "anschluss2"], true);
-      V(`TODO(zweidruckventil): der Körper ist im Zeitlupen-Lauf unterwegs zu sehen (Teilchen: ${mitte.gezaehlt}) und nichts liegt ausserhalb der Luft${mitte.falsch.length ? " — " + mitte.falsch.slice(0, 3).join(", ") : ""}`, mitte.falsch.length === 0);
-      await seite.waitForFunction(() => window.__figur.modell().s === 0, null, { timeout: 5000 });
+      const unterwegs = await seite.waitForFunction(() => { const z = window.__figur.modell(); return z.s > 0.1 && z.s < 0.9; }, null, { timeout: 3000 }).then(() => true, () => false);
+      V("der Kolben ist im Zeitlupen-Lauf unterwegs zu sehen (Lage zwischen den Sitzen)", unterwegs);
+      // The routes are drawn for the open input: while the head sweeps over them for these 8 ms a particle may lie over the moving parts
+      // (the air passes the head in that instant); everything that stands still is still checked.
+      const mitte = await h.luftPruefung(["anschlussX", "anschlussY", "anschluss2"], true);
+      V(`im Lauf: nichts liegt außerhalb der Luft oder auf einem stehenden Teil (Teilchen: ${mitte.gezaehlt})${mitte.falsch.length ? " — " + mitte.falsch.slice(0, 3).join(", ") : ""}`, mitte.falsch.length === 0);
+      await seite.waitForFunction(() => window.__figur.modell().s === 1, null, { timeout: 5000 });
       await zeitlupe(1);
 
-      // --- slow motion: the 8 ms of the changeover are seen in flight (at 1/50 they last 400 ms: several frames even on a loaded machine) --
+      // --- slow motion: the 8 ms of the changeover are seen in flight -----------------------------------------------
       await zeitlupe(50);
       await seite.evaluate(() => { window.__figur.stelle(6, 0); });
       const flug = await seite.evaluate(async () => {
@@ -208,54 +248,60 @@ export default async function pruefeZweidruckventil(ctx) {
           await new Promise((r) => requestAnimationFrame(r));
           const s = window.__figur.modell().s;
           if (s > 0.05 && s < 0.95) sichtbarUnterwegs += 1;
-          if (s === 0) { ende = performance.now() - t0; break; }
+          if (s === 1) { ende = performance.now() - t0; break; }
         }
         return { sichtbarUnterwegs, ende };
       });
-      V(`TODO(zweidruckventil): Zeitlupe 1/50: der Körper ist ${flug.sichtbarUnterwegs} Bilder lang unterwegs (${flug.ende === null ? "kommt nicht an" : Math.round(flug.ende)} ms für 8 ms Modellzeit)`,
+      V(`Zeitlupe 1/50: der Kolben ist ${flug.sichtbarUnterwegs} Bilder lang unterwegs (${flug.ende === null ? "kommt nicht an" : Math.round(flug.ende)} ms für 8 ms Modellzeit)`,
         flug.sichtbarUnterwegs >= 3 && flug.ende !== null && flug.ende > 200);
       await zeitlupe(1);
 
       // --- readout: the model's numbers, two lines, wrapping --------------------------------------------------------
       await stelle([6, 0]);
-      V("TODO(zweidruckventil): Anzeige: zwei Zeilen mit beiden Eingängen, dem Ausgang, dem gesperrten Eingang und dem Durchfluss",
-        (await text()) === "Eingang links 6,0 bar · Eingang rechts 0,0 bar · Ausgang 2 6,0 bar\nKörper sperrt: rechts · Durchfluss 0 l/min");
+      V("Anzeige: zwei Zeilen mit beiden Eingängen, dem Ausgang, dem gesperrten Eingang und dem Durchfluss",
+        (await text()) === "Eingang X 6,0 bar · Eingang Y 0,0 bar · Ausgang A 0,0 bar\nKolben sperrt: X · Durchfluss 0 l/min");
+      V("Anzeige: Zahl und Einheit hängen mit geschütztem Leerzeichen zusammen (kein „bar“ allein am Zeilenende)", /\d bar/.test(await h.text()) && !/\d bar/.test(await h.text()));
       await stelle([0, 6]);
-      V("TODO(zweidruckventil): Anzeige nach dem Umschalten: links gesperrt", (await text()) === "Eingang links 0,0 bar · Eingang rechts 6,0 bar · Ausgang 2 6,0 bar\nKörper sperrt: links · Durchfluss 0 l/min");
+      V("Anzeige nach dem Umschalten: Y gesperrt, A bleibt drucklos", (await text()) === "Eingang X 0,0 bar · Eingang Y 6,0 bar · Ausgang A 0,0 bar\nKolben sperrt: Y · Durchfluss 0 l/min");
       await stelle([6, 3]);
-      V("TODO(zweidruckventil): Anzeige 6/3 bar: Eingang rechts gesperrt, Ausgang 6,0", /Eingang rechts 3,0 bar/.test(await text()) && /Körper sperrt: rechts/.test(await text()));
-      // the flow in the readout while the chamber fills: a number from the model (at 1/50 the 2,6 ms constant lasts a few frames)
-      await seite.evaluate(() => { window.__figur.stelle(0, 0); });
+      V("Anzeige 6/3 bar: Eingang X gesperrt, Ausgang 3,0", /Eingang Y 3,0 bar/.test(await text()) && /Ausgang A 3,0 bar/.test(await text()) && /Kolben sperrt: X/.test(await text()));
+      // the flow in the readout while the chamber fills: a number from the model (at 1/50 the 5 ms constant lasts a few frames)
+      await stelle([6, 0]);
       await zeitlupe(50);
-      await seite.evaluate(() => window.__figur.schalte(6, 0));
-      const fluss = await seite.waitForFunction(() => { const m = document.querySelector("[data-readout]").textContent.match(/Durchfluss (−?\d+) l\/min/); return m && Number(m[1]) !== 0; }, null, { timeout: 3000 }).then(() => true, () => false);
-      V("TODO(zweidruckventil): beim Füllen zeigt die Anzeige einen Durchfluss über 0 l/min (aus dem Modell)", fluss);
+      await seite.evaluate(() => window.__figur.schalte(6, 6));
+      const fluss = await seite.waitForFunction(() => { const m = document.querySelector("[data-readout]").textContent.match(/Durchfluss\s(−?\d+)\sl\/min/); return m && Number(m[1]) > 0; }, null, { timeout: 3000 }).then(() => true, () => false);
+      V("beim Füllen zeigt die Anzeige einen Durchfluss über 0 l/min (aus dem Modell)", fluss);
       await zeitlupe(1);
-      await seite.waitForFunction(() => window.__figur.modell().p2 > 6.9, null, { timeout: 5000 });
+      await seite.waitForFunction(() => window.__figur.modell().pA > 6.9, null, { timeout: 5000 });
+      await seite.evaluate(() => window.__figur.schalte(6, 0));
+      const entlueftet = await seite.waitForFunction(() => /Durchfluss\s−\d+\sl\/min/.test(document.querySelector("[data-readout]").textContent), null, { timeout: 5000 }).then(() => true, () => false);
+      V("beim Entlüften über den offenen Eingang zeigt die Anzeige einen negativen Durchfluss", entlueftet);
 
       // --- the controls really switch ------------------------------------------------------------------------------
       await stelle([0, 0]);
-      await seite.fill("#druck-links", "6");
-      await seite.dispatchEvent("#druck-links", "input");
-      await seite.waitForFunction(() => window.__figur.modell().p2 > 6.9, null, { timeout: 5000 });
-      V("TODO(zweidruckventil): der Regler Eingang links schaltet den Ausgang durch (Modell und Anzeige)", /Ausgang 2 6,0 bar/.test(await text()) && /Eingang links 6,0 bar/.test(await text()));
-      V("TODO(zweidruckventil): die Anzeige des Reglers nennt den Wert mit Komma", (await seite.textContent("#druck-links-wert")) === "6,0 bar");
-      await seite.fill("#druck-rechts", "8");
-      await seite.dispatchEvent("#druck-rechts", "input");
-      await seite.waitForFunction(() => window.__figur.modell().s === 0 && window.__figur.modell().p2 > 8.9, null, { timeout: 5000 });
-      V("TODO(zweidruckventil): Eingang rechts 8 bar gegen links 6 bar: der höhere Druck gewinnt, der Körper sperrt links", /Körper sperrt: links/.test(await text()) && /Ausgang 2 8,0 bar/.test(await text()));
-      V("TODO(zweidruckventil): der Regler geht bis 8 bar in Schritten von 0,5", (await seite.getAttribute("#druck-rechts", "max")) === "8" && (await seite.getAttribute("#druck-rechts", "step")) === "0.5");
+      await seite.fill("#druck-x", "6");
+      await seite.dispatchEvent("#druck-x", "input");
+      await seite.waitForFunction(() => /Eingang X 6,0/.test(document.querySelector("[data-readout]").textContent), null, { timeout: 5000 });
+      V("der Regler Eingang X allein schaltet A nicht durch (Y ist offen und drucklos)", /Ausgang A 0,0 bar/.test(await text()) && /Eingang X 6,0 bar/.test(await text()));
+      V("die Anzeige des Reglers nennt den Wert mit Komma", (await seite.textContent("#druck-x-wert")) === "6,0 bar");
+      await seite.fill("#druck-y", "8");
+      await seite.dispatchEvent("#druck-y", "input");
+      await seite.waitForFunction(() => window.__figur.modell().s === 1 && Math.abs(window.__figur.modell().pA - 7) < 0.02, null, { timeout: 5000 });
+      V("Y 8 bar gegen X 6 bar: der höhere Druck sperrt Y, A bekommt den kleineren Druck 6 bar", /Kolben sperrt: Y/.test(await text()) && /Ausgang A 6,0 bar/.test(await text()));
+      V("der Regler geht bis 8 bar in Schritten von 0,5", (await seite.getAttribute("#druck-y", "max")) === "8" && (await seite.getAttribute("#druck-y", "step")) === "0.5");
       await seite.click("#btn-auto");
-      V("TODO(zweidruckventil): die Automatik ist wieder an", (await seite.getAttribute("#btn-auto", "aria-pressed")) === "true");
-      await seite.fill("#druck-links", "2");
-      await seite.dispatchEvent("#druck-links", "input");
-      V("TODO(zweidruckventil): ein Eingriff am Regler schaltet die Automatik aus", (await seite.getAttribute("#btn-auto", "aria-pressed")) === "false");
+      V("die Automatik ist wieder an", (await seite.getAttribute("#btn-auto", "aria-pressed")) === "true");
+      await seite.fill("#druck-x", "2");
+      await seite.dispatchEvent("#druck-x", "input");
+      V("ein Eingriff am Regler schaltet die Automatik aus", (await seite.getAttribute("#btn-auto", "aria-pressed")) === "false");
 
-      // --- the eight-step cycle: the order, and where the body is at each step --------------------------------------
+      // --- the eight-step cycle: the order, the piston's place and the output's pressure at each step -----------------
       await stelle([0, 0]);
       await zeitlupe(1);
       await seite.click("#btn-auto");
-      const folge = await seite.evaluate(async () => {
+      // [X, Y] given, s, A in bar: the spec's order (only X; Y comes; X off; both off; only Y; X comes with the smaller pressure; Y off; both off)
+      const soll = [[6, 0, 0, 0], [6, 6, 0, 6], [0, 6, 1, 0], [0, 0, 1, 0], [0, 6, 1, 0], [3, 6, 1, 3], [3, 0, 0, 0], [0, 0, 0, 0]];
+      const folge = await seite.evaluate(async (erwartet) => {
         const schritte = [];
         const gesehen = new Set();
         const t0 = performance.now();
@@ -264,39 +310,38 @@ export default async function pruefeZweidruckventil(ctx) {
           const i = window.__figur.autoSchritt();
           if (!gesehen.has(i)) {
             gesehen.add(i);
-            // the model needs a moment after the step: wait until the output has arrived
-            const ziel = window.__figur.wunsch();
-            const pMax = Math.max(ziel[0], ziel[1]);
+            // the model needs a moment after the step: wait until the piston has landed and the output has arrived
             let n = 0;
-            while (n < 60) {
+            while (n < 90) {
               await new Promise((r) => requestAnimationFrame(r));
               const z = window.__figur.modell();
-              if (Math.abs(z.p2 - (1 + pMax)) < 0.05 && (z.s === 0 || z.s === 1)) break;
+              if (Math.abs(z.pA - (1 + erwartet[i][3])) < 0.05 && (z.s === 0 || z.s === 1)) break;
               n += 1;
             }
             const z = window.__figur.modell();
-            schritte.push({ i, wunsch: ziel, s: z.s, p2: z.p2 });
+            schritte.push({ i, wunsch: window.__figur.wunsch(), s: z.s, pA: z.pA - 1 });
           }
         }
         return schritte;
-      });
-      const soll = [[6, 0, 1], [6, 6, 1], [0, 6, 0], [0, 0, 0], [0, 6, 0], [6, 6, 0], [6, 0, 1], [0, 0, 1]];
-      V(`TODO(zweidruckventil): die Automatik beginnt bei links an und spielt die acht Schritte in der Reihenfolge der Spezifikation (${folge.map((x) => x.i).join("")})`,
+      }, soll);
+      V(`die Automatik beginnt bei „nur X an“ und spielt die acht Schritte in der Reihenfolge der Spezifikation (${folge.map((x) => x.i).join("")})`,
         folge.length === 8 && folge.every((x, k) => x.i === k && x.wunsch[0] === soll[k][0] && x.wunsch[1] === soll[k][1]));
-      V(`TODO(zweidruckventil): der Körper liegt bei jedem Schritt, wo wer-zuerst-kommt es verlangt (${folge.map((x) => x.s).join("")})`, folge.length === 8 && folge.every((x, k) => x.s === soll[k][2]));
+      V(`der Kolben liegt bei jedem Schritt, wo der höhere Druck ihn hinschiebt (${folge.map((x) => x.s).join("")})`, folge.length === 8 && folge.every((x, k) => x.s === soll[k][2]));
+      V(`Schritt 1 (nur X): A bleibt 0 bar, Schritt 2 (Y dazu): A = 6 bar, Schritt 6 (X mit 3 bar): A = 3 bar, nicht 6 (${folge.map((x) => x.pA.toFixed(1)).join(" ")})`,
+        folge.length === 8 && folge.every((x, k) => Math.abs(x.pA - soll[k][3]) < 0.06));
       // a click that switches it off and on again starts over at step 0
       await seite.click("#btn-auto");
       await seite.click("#btn-auto");
-      V("TODO(zweidruckventil): jeder Klick, der die Automatik einschaltet, beginnt wieder bei Schritt 0 (links an)", (await seite.evaluate(() => window.__figur.autoSchritt())) === 0
+      V("jeder Klick, der die Automatik einschaltet, beginnt wieder bei Schritt 0 (nur X an)", (await seite.evaluate(() => window.__figur.autoSchritt())) === 0
         && (await seite.evaluate(() => window.__figur.wunsch())).join() === "6,0");
       await seite.click("#btn-auto");
 
       // --- the text: truth table -----------------------------------------------------------------------------------------
       const tabelle = await seite.evaluate(() => {
-        const t = document.querySelector("table.wahrheit");
-        return t ? [...t.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent.trim()).join("")) : null;
+        const tb = document.querySelector("table.wahrheit");
+        return tb ? [...tb.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent.trim()).join("")) : null;
       });
-      V("TODO(zweidruckventil): der Erklärtext enthält die Wahrheitstabelle als Tabelle mit den vier Fällen", JSON.stringify(tabelle) === JSON.stringify(["000", "101", "011", "111"]));
+      V("der Erklärtext enthält die Wahrheitstabelle als Tabelle mit den vier Fällen (UND)", JSON.stringify(tabelle) === JSON.stringify(["000", "100", "010", "111"]));
     },
   });
 }

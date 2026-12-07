@@ -156,6 +156,8 @@ function gehaeuse() {
 // --- The piston: heads, shaft and collar, in one piece -----------------------------------------------------
 /** The black of rubber in a section, with a light edge so that it stands out of the strong blue and the tan of the brass. */
 const RUBBER_SCHNITT = "fill:#1a1a1c;stroke:#f2f2ee;stroke-width:2.2;stroke-linejoin:round;paint-order:stroke";
+/** An edge in the paper's colour round the brass section, so that it stands out of the strong blue in both modes (the tan alone gives 2,8:1 by day, 1,5:1 at night). */
+const KANTE_CSS = ".kante-schnitt { fill: none; stroke: var(--anatomy-paper); stroke-width: 1.4; stroke-linejoin: round }";
 function kolben() {
   gruppe("kolben");
   const F = FX(0);
@@ -165,7 +167,7 @@ function kolben() {
   const umrissPunkte = [...obere.map(([x, r]) => [x, 0, ZA + r]), ...obere.slice().reverse().map(([x, r]) => [x, 0, ZA - r])];
   put([X_BUND, 0, ZA], zweiLagen([
     schnittFlaeche(umrissPunkte, -1, { ton: "b", strich: "mid" }),
-    L(umriss(umrissPunkte), { tone: "hi" }),
+    `<path class="kante-schnitt" d="${umriss(umrissPunkte)}"/>`,
   ].join(""), [
     SV(G.disc(KOPF_X[0], KOPF_X[1], R_KOPF, F, P), { tone: "mid" }),
     SV(G.disc(KOPF_X[1], KOPF_Y[0], R_SCHAFT, F, P), { tone: "mid" }),
@@ -258,13 +260,13 @@ const LUFTWEGE = [
   [XC - R_AB_ROHR, XC + R_AB_ROHR, Z_GEW, HOEHE + VERSCHRAUBUNG.ring[1]], [XC - R_SCHLAUCH_INNEN, XC + R_SCHLAUCH_INNEN, HOEHE + VERSCHRAUBUNG.ring[1], ENDE_O + 1],
 ];
 
-// Where the browser test reads the drawn colour of each room: a point of air in the cut plane (mm), clear of every part (inside the fittings' bores).
-const MESSPUNKTE = { X: [-4, ZA], Y: [LAENGE + 4, ZA], A: [XC, HOEHE + 4] };
+// Where the browser test reads the drawn colour of each room: a point of air in the cut plane (mm), clear of every part, on the screen without scrolling.
+const MESSPUNKTE = { X: [3, ZA], Y: [LAENGE - 3, ZA], A: [XC, HOEHE + 4] };   // X and Y in the bore of the threaded stubs (clear of the heads), inside the window
 
 const KONSTANTEN = `
 const HUB = ${M.hub};
 const MESSPUNKTE = ${JSON.stringify(MESSPUNKTE)};
-const GEO = ${JSON.stringify({ LAENGE, HOEHE, HUB: M.hub, ZA })};
+const GEO = ${JSON.stringify({ LAENGE, HOEHE, HUB: M.hub, ZA, XN0, XN1, R_DICHT, R_SCHNUR })};
 const LUFTWEGE = ${JSON.stringify(LUFTWEGE)};
 const P_AUTO = ${P_AUTO};
 const P_VOLL = ${P_VOLL};
@@ -469,7 +471,7 @@ Schlägt der Kolben um, weil der höhere Druck wechselt, leckt A im Modell kurz 
 <a class="zurueck" href="../">← Zurück zur Übersicht</a>
 </div>`;
 
-const EIGENES_CSS = `${VS.CSS}\n.kammer { opacity: .97 }\n${ZWEIDRUCK_SYMBOL_CSS}\n${SS.CSS}\n${SS.GUMMI_CSS}\n${SS.TABELLE_CSS}`;
+const EIGENES_CSS = `${VS.CSS}\n.kammer { opacity: .97 }\n${ZWEIDRUCK_SYMBOL_CSS}\n${SS.CSS}\n${SS.GUMMI_CSS}\n${SS.TABELLE_CSS}\n${KANTE_CSS}`;
 SS.seiteSchreiben({
   ziel: ZIEL,
   css: EIGENES_CSS,
