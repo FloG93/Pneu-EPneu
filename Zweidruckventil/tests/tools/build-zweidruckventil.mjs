@@ -192,7 +192,7 @@ function dichtung(seite) {
     + `<path class="iso-shade" data-shade="0" style="${RUBBER_SCHNITT}" d="${kreis(v * R_DICHT)}"/>`).join("");
   const punkte = Array.from({ length: 65 }, (_, i) => [xm, R_DICHT * Math.cos((i / 64) * TAU), ZA + R_DICHT * Math.sin((i / 64) * TAU)]);
   const V = G.viewOf(P);
-  const stuecke = tubePieces(punkte, R_SCHNUR, P, { maxLength: 3 }).sort((a, b) => G.dot3(a.mid, V) - G.dot3(b.mid, V));
+  const stuecke = tubePieces(punkte, R_SCHNUR, P, { maxLength: 2, spacing: 0.7 }).sort((a, b) => G.dot3(a.mid, V) - G.dot3(b.mid, V));
   put([xm, 0, ZA], zweiLagen(schnitt, `<g class="gummi">${stuecke.map((t) => tubeSvg(t, { tone: "lo" })).join("")}</g>`),
     stuecke.map((t) => A.tube(t.points, t.radii)), { name: `${gr}.schnur`, hub: true });
 }
@@ -413,21 +413,59 @@ const LEISTE = SS.leiste(
   regler("druck-x", "Eingang X", "Druck am Eingang X in bar") + regler("druck-y", "Eingang Y", "Druck am Eingang Y in bar"),
   { zeitlupe: 10 });
 
-// TODO(zweidruckventil): der Hinweistext der Karte
-const INFO = "Stelle die beiden Eingänge ein oder lass die Automatik laufen: Der höhere Druck presst seinen Kopf auf das Halsende und sperrt diesen Eingang, der niedrigere Eingang gibt seine Luft an A. "
+const INFO = "Stelle die beiden Eingänge ein oder lass die Automatik laufen: Der höhere Druck presst seinen Kopf auf das Halsende und sperrt diesen Eingang; der niedrigere Eingang gibt seine Luft an A. "
   + "Das kräftige Blau steht unter Druck, das blasse ist drucklos. Ein Klick auf einen Legendeneintrag hebt die Baugruppe hervor.";
 
 const BEIFIGUR = SS.schaltzeichenBlock({
   svg: zweidruckventilSymbol({ feld: 60 }).svg,
-  // TODO(zweidruckventil): der Text zum Schaltzeichen
-  text: "Das Rechteck ist das Gehäuse, die Stange mit den beiden Wänden der Hantelkolben, die Striche oben und unten am Rand sind die Enden des Halses. Beide Eingänge tragen die 1, der Ausgang die 2.",
+  text: "Das Rechteck ist das Gehäuse, der waagerechte Strich mit den zwei Wänden der Hantelkolben. "
+    + "Beide Eingänge tragen die 1, der Ausgang die 2. Der Kolben liegt am Eingang mit dem höheren Druck und sperrt ihn; der andere Eingang ist offen und färbt den Weg zu A. "
+    + "Die Teile des Symbols zeigen nur zwei Töne: kräftig ab 0,5 bar, sonst blass; die Zeichnung daneben mischt die Töne nach dem Druck.",
 });
 
 // --- The prose underneath ---------------------------------------------------------------------------
-// TODO(zweidruckventil): der Erklärtext: Lehrer-Sprache, nur belegte Zahlen, Annahmen als solche, Wahrheitstabelle
+const bar = (x) => absolut(x);
+const Q1 = durchfluss({ s: 0, pX: bar(0), pY: bar(6), pA: bar(5) }, M).gesamt;      // 1 bar over the open input Y: the catalogue's point
+const Q6 = durchfluss({ s: 0, pX: bar(6), pY: bar(6), pA: bar(0) }, M).gesamt;      // 6 bar over the open input: the model's line, far beyond the catalogue's point
+const ms = Math.round(M.schaltzeit * 1000);
 const LESETEXT = `<div class="lesetext">
 <h2>Was man sieht</h2>
-<p>TODO(zweidruckventil): Erklärtext folgt.</p>
+<p>Das Zweidruckventil ist durch seine Mitte aufgeschnitten, nachgezeichnet nach einem Schnittmodell von Bosch und mit den Daten des Festo-Ventils ZK-1/8-B.
+Ein Block aus Aluminium (40 mm lang, 16 mm tief, 32 mm hoch, Katalog) hat eine <strong>durchgehende Bohrung</strong>. An ihren beiden Enden sitzen die zwei <strong>Eingänge X und Y</strong>, beide mit der Ziffer <strong>1</strong>; in der Mitte der Bohrung ragt ein kurzer <strong>Hals</strong> nach innen, und von ihm zweigt nach oben der <strong>Ausgang A</strong> mit der Ziffer <strong>2</strong> ab.
+Durch den Hals steckt der <strong>Hantelkolben</strong>: ein dünner Schaft, und außerhalb der beiden Halsenden je ein <strong>Kopf</strong> mit einem schwarzen <strong>Dichtring</strong> auf der Innenseite. Immer liegt ein Kopf mit seinem Ring auf dem Ende des Halses, der andere ist abgehoben.
+Quer durch den Block gehen zwei Bohrungen zur Befestigung. Das Gewinde G1/8 an den drei Anschlüssen und die Maße des Blocks sind Katalogwerte. Alles im Inneren ist nachgezeichnet und geschätzt: die Köpfe, der Hals, der Schaft (im Foto aus Messing; beim Festo-Ventil ist das nicht belegt) und der Hub, der in der Zeichnung mit ${M.hub} mm größer ist als er ist.
+Wie der Kolben in den Block kommt, zeigt das Foto nicht; die Figur zeichnet ihn als ein Teil.</p>
+
+<h2>UND: die Wahrheitstabelle</h2>
+<p>Nur wenn an <em>beiden</em> Eingängen Druck steht, kommt am Ausgang Druck an. Steht nur an einem Eingang Druck oder an keinem, bleibt der Ausgang drucklos. „1“ heißt unter Druck, „0“ drucklos.</p>
+<table class="wahrheit">
+<caption>Wahrheitstabelle des Zweidruckventils (UND), im Modell</caption>
+<thead><tr><th scope="col">Eingang X (1)</th><th scope="col">Eingang Y (1)</th><th scope="col">Ausgang A (2)</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>1</td><td>0</td><td>0</td></tr>
+<tr><td>0</td><td>1</td><td>0</td></tr>
+<tr><td>1</td><td>1</td><td>1</td></tr>
+</tbody>
+</table>
+<p>Die Automatik spielt diese Fälle in acht Schritten durch: X an, Y dazu, X aus, beide aus, Y an, X dazu (mit dem kleineren Druck), Y aus, beide aus. Mit den zwei Reglern stellst du jeden Fall selbst ein.</p>
+
+<h2>Der Kolben: warum der höhere Druck den eigenen Eingang schließt</h2>
+<p>Der Druck an einem Eingang drückt auf die Außenseite <strong>seines</strong> Kopfes und schiebt den ganzen Kolben zum Hals hin: Der Dichtring legt sich auf das Halsende, dieser Eingang ist <strong>zu</strong>. Der Kolben hebt dabei den anderen Kopf von seinem Sitz ab, dieser Eingang ist <strong>offen</strong> und gibt seine Luft durch den Hals an A. Bei verschiedenen Drücken gewinnt der höhere: Er sperrt seinen eigenen Eingang, und A bekommt den <strong>kleineren</strong> Druck, zum Beispiel X mit 6 bar und Y mit 3 bar: A bekommt 3 bar.
+Kommen die Signale zeitlich versetzt und sind dann gleich hoch, bleibt der Kolben, wo er ist: Das Signal, das <strong>zuletzt</strong> kam, ist der offene Eingang und bestimmt den Ausgang.
+Im Modell wechselt der Kolben erst ab ${komma(M.schaltdruck, 2)} bar Druckunterschied (angenommen: Haftreibung und Trägheit) und braucht ${ms} ms von Sitz zu Sitz (angenommen); die Zeitlupe, die mit ${komma(1 / 10, 1)}-facher Geschwindigkeit beginnt, macht diese ${ms} ms sichtbar.</p>
+<p>Warum bleibt A bei <strong>nur einem</strong> Signal drucklos? Dann ist der Eingang ohne Druck der offene, und A hängt über ihn an dessen Leitung: Was an A noch steht, entweicht durch diesen Eingang, zum Beispiel durch den unbetätigten Taster. <strong>„Gesperrt“ heißt nicht „drucklos“:</strong> Der gesperrte Eingang steht unter Druck, sein Kopf lässt nur nichts zu A durch; die Farbe der Leitung zeigt seinen Druck.</p>
+
+<h2>Wozu das gut ist</h2>
+<p>Das Zweidruckventil ist die <strong>Verriegelung</strong> der Pneumatik: Ein Zylinder soll nur fahren, wenn Taster 1 <em>und</em> Taster 2 gedrückt sind (Zweihandschaltung) oder wenn der Taster gedrückt <em>und</em> die Schutztür zu ist. Jede Bedingung ist ein Signal; erst wenn beide da sind, kommt eines durch.
+Das Gegenstück ist das <a href="../Wechselventil/">Wechselventil</a> (ODER): gleiche Bauform, aber dort sperrt der höhere Druck den <em>anderen</em> Eingang, und A bekommt den höheren Druck. Wie ein einzelnes Rückschlagventil nur in eine Richtung öffnet, zeigt die Seite zum <a href="../Rueckschlagventil/">Rückschlagventil</a>, und wie ein Schnellentlüftungsventil den Abluftweg verkürzt, die Seite zum <a href="../Schnellentlueftungsventil/">Schnellentlüftungsventil</a>. Das Ventil darf nach Datenblatt in beliebiger Lage eingebaut werden.</p>
+<p class="formel">
+Offener Eingang, ${komma(1, 0)} bar Druckabfall zum Ausgang: <strong>${Q1} l/min</strong> (Katalog: Normnenndurchfluss)<br>
+gesperrter Eingang: <strong>0 l/min</strong> in beide Richtungen
+</p>
+<p class="hinweis">Alle Zahlen kommen aus dem Modell, das auch den Kolben und die Farben bewegt. Katalogwerte sind nur ${M.qn} l/min bei ${komma(M.bezugsDp, 0)} bar Druckabfall, G1/8, ${komma(M.nennweite, 1)} mm Nennweite, 1 bis 10 bar Betriebsdruck (die Regler gehen bis ${P_MAX} bar), das Gewicht von 45 g und die Werkstoffe (Aluminium eloxiert, NBR).
+Alles andere ist angenommen: Der Durchfluss wächst im Modell linear mit dem Druckabfall (bei 6 bar Druckabfall wären das ${Q6} l/min, ein echtes Ventil drosselt dann ab), die ${komma(M.volumen2 / 1000, 0)} cm³ hinter dem Ausgang, der Schaltdruck und die Schaltzeit.
+Schlägt der Kolben um, weil der höhere Druck wechselt, leckt A im Modell kurz durch den noch offenen Eingang, bevor der Kopf aufliegt; ob ein echtes Ventil das zeigt, ist nicht belegt. Die Teilchen sind nur beim Füllen und Entlüften zu sehen, das im Modell nach wenigen Millisekunden vorbei ist; die Zeichnung lässt sie ${komma(0.5, 1)} s nachleuchten.</p>
 <a class="zurueck" href="../">← Zurück zur Übersicht</a>
 </div>`;
 
@@ -437,8 +475,7 @@ SS.seiteSchreiben({
   css: EIGENES_CSS,
   titel: "Zweidruckventil – Pneumatik",
   kartenTitel: "Zweidruckventil",
-  // TODO(zweidruckventil): der Hinweis der Karte; ENTWURF und die Aufgabenmarke in der Klammer erst entfernen, wenn die Seite vorzeigbar ist (die Wächter in pages.yml und im Test sehen daran, dass sie nicht veröffentlicht werden darf)
-  hinweis: "ENTWURF – nicht veröffentlichen (TODO(zweidruckventil)) · Eingänge, Automatik, Zeitlupe, zerlegen",
+  hinweis: "Eingänge, Automatik, Zeitlupe, zerlegen",
   anzeige: ANZEIGE,
   schluessel: [
     { mark: "blue", label: "Kräftiges Blau: Druckluft unter Druck" },
@@ -446,7 +483,6 @@ SS.seiteSchreiben({
     { mark: "lit", label: "Hantelkolben – der Kopf am gesperrten Eingang liegt auf dem Hals" },
     { mark: "dim", label: "Alle Teile sind durch die Mitte aufgeschnitten; Hub und Spalt sind überhöht" },
   ],
-  // TODO(zweidruckventil): Bildunterschrift
   caption: "Zweidruckventil, G1/8 (Vorbild Festo ZK-1/8-B), im Schnitt durch die Mitte: Der höhere Druck presst den Kopf seiner Seite aufs Halsende und sperrt diesen Eingang; die Luft des niedrigeren Eingangs strömt durch den Hals nach A.",
   svg,
   leiste: LEISTE,
