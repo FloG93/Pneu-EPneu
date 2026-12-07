@@ -80,6 +80,33 @@ export const CSS = `[data-readout] { white-space: pre-line; text-align: left }
 /* The readout has two lines and wraps on a phone: it grows upwards from the corner and would lie on the hint there */
 @media (max-width: 640px) { .iso-plate-corner[data-corner="hint"] { display: none } }`;
 
+/** The CSS of the truth table (`<table class="wahrheit">`) in the reading text, for the pages that have one. */
+export const TABELLE_CSS = `.lesetext table.wahrheit { border-collapse: collapse; margin: 0 0 11px; max-width: 100%; font-variant-numeric: tabular-nums }
+.lesetext table.wahrheit caption { text-align: left; font-size: 12.5px; padding-bottom: 5px; color: color-mix(in srgb, currentColor 80%, transparent) }
+.lesetext table.wahrheit th, .lesetext table.wahrheit td { border: 1px solid color-mix(in srgb, currentColor 30%, transparent); padding: 6px 12px; text-align: left }
+.lesetext table.wahrheit th { background: var(--anatomy-card); color: var(--anatomy-strong); font-weight: 600; line-height: 1.3 }`;
+
+/**
+ * Two members of the page's `figurStarten({…})` object (put `${BILD_HILFEN}` between its other members), for the browser test: `bildPunkt(x, z)`
+ * gives where a point of the cut plane (x along the valve's first axis, z up, in mm) is on the screen in client pixels, `zuMm(x, y)` is its
+ * inverse for a position in the drawing. They need `iso`, `P` and `svg` of the page.
+ */
+export const BILD_HILFEN = String.raw`
+  bildPunkt(x, z) {
+    const q = iso([x, 0, z], P);
+    const pt = svg.createSVGPoint();
+    pt.x = q[0];
+    pt.y = q[1];
+    const r = pt.matrixTransform(svg.getScreenCTM());
+    return [r.x, r.y];
+  },
+  zuMm(x, y) {
+    const o = iso([0, 0, 0], P), ex = iso([1, 0, 0], P), ez = iso([0, 0, 1], P);
+    const a = ex[0] - o[0], b = ez[0] - o[0], c = ex[1] - o[1], d = ez[1] - o[1];
+    const det = a * d - b * c;
+    return [((x - o[0]) * d - b * (y - o[1])) / det, (a * (y - o[1]) - (x - o[0]) * c) / det];
+  },`;
+
 /**
  * A part of rubber, drawn whole (a ring, a body): every shade of the solid takes the strong ink colour
  * in steps, so it reads as black rubber in the light mode like the half section's dark fill does.
