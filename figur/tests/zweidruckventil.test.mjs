@@ -1,245 +1,303 @@
-// The shuttle valve model. Every expected number is worked out by hand in the comment
-// next to it. Pressures are ABSOLUTE bar, ambient 1, as in ventil.mjs: `b(6)` is the
-// 6 bar gauge pressure of the page's slider.
-// TODO(zweidruckventil): dieser Test gilt noch dem Modell der Bezugsseite; neue Erwartungen von Hand nachgerechnet
+// The dual pressure valve model (Zweidruckventil, AND element). Every expected number is
+// worked out by hand in the comment next to it. Pressures are ABSOLUTE bar, ambient 1,
+// as in ventil.mjs: `b(6)` is the 6 bar gauge pressure of the page's slider.
+// Constants used below: qn 550 l/min at 1 bar, chamber 50 cm³, so the chamber's time
+// constant with a fully open input is V / (qn in mm³/s per bar) = 50000 / 9,17e6 = 5,45 ms;
+// the piston needs 8 ms from one seat to the other.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AUSSEN } from "../ventil.mjs";
 import {
-  OS_1_4 as M, neuerZustand, schritt, durchfluss, anzeige, anzeigeZeilen, sperrSeite, absolut,
+  ZK_1_8 as M, neuerZustand, schritt, durchfluss, anzeige, anzeigeZeilen, sperrSeite, absolut,
 } from "../zweidruckventil.mjs";
 
 const b = (bar) => AUSSEN + bar;
 const nahe = (a, e, tol, was) => assert.ok(Math.abs(a - e) <= tol, `${was ?? ""}: ${a} statt ${e} (±${tol})`);
 
 /** Run `sek` seconds in steps of `h` with the inputs held; returns the state. */
-function lauf(z, sek, pL, pR, h = 0.001) {
+function lauf(z, sek, pX, pY, h = 0.001) {
   const n = Math.round(sek / h);
-  for (let i = 0; i < n; i += 1) schritt(z, M, h, { pL, pR });
+  for (let i = 0; i < n; i += 1) schritt(z, M, h, { pX, pY });
   return z;
 }
-const zustand = (s, pL, pR, p2) => ({ s, pL, pR, p2 });
+const zustand = (s, pX, pY, pA) => ({ s, pX, pY, pA });
 
-test("TODO(zweidruckventil): Katalogwerte: 1170 l/min bei 1 bar, 6,5 mm Nennweite, 8 ms, 0,05 bar", () => {
-  assert.equal(M.qn, 1170);
+test("Katalogwerte: 550 l/min bei 1 bar, 4,5 mm Nennweite, 8 ms, 0,05 bar, 4 mm Hub", () => {
+  assert.equal(M.qn, 550);
   assert.equal(M.bezugsDp, 1);
+  assert.equal(M.nennweite, 4.5);
   assert.equal(M.schaltzeit, 0.008);
   assert.equal(M.schaltdruck, 0.05);
   assert.equal(M.volumen2, 50000);   // 50 cm³ in mm³
+  assert.equal(M.hub, 4);
 });
 
-test("TODO(zweidruckventil): Startzustand: Körper links (sperrt links), alles drucklos", () => {
-  assert.deepEqual(neuerZustand(), { s: 0, pL: AUSSEN, pR: AUSSEN, p2: AUSSEN });
+test("Startzustand: Kolben sperrt X (s = 0), alles drucklos; absolut(6) = 7", () => {
+  assert.deepEqual(neuerZustand(), { s: 0, pX: AUSSEN, pY: AUSSEN, pA: AUSSEN });
   assert.equal(absolut(6), 7);
 });
 
-test("TODO(zweidruckventil): beide drucklos: p2 bleibt 0 bar, der Körper bleibt", () => {
+test("beide drucklos: A bleibt 0 bar, der Kolben bleibt in jeder Lage", () => {
   const z = lauf(neuerZustand(), 0.5, b(0), b(0));
-  assert.equal(z.p2, AUSSEN);
+  assert.equal(z.pA, AUSSEN);
   assert.equal(z.s, 0);
   const y = lauf(zustand(1, b(0), b(0), b(0)), 0.5, b(0), b(0));
   assert.equal(y.s, 1);
+  assert.equal(y.pA, AUSSEN);
 });
 
-test("TODO(zweidruckventil): nur links 6 bar: Körper sperrt rechts (s = 1) innerhalb 8 ms, p2 → 6 bar", () => {
-  // 8 ms is the whole travel; 16 steps of 0.5 ms
+test("nur X 6 bar: Kolben sperrt X, Y ist offen und drucklos, A bleibt 0 bar (nur ein Signal)", () => {
+  const z = lauf(neuerZustand(), 0.5, b(6), b(0));
+  assert.equal(z.s, 0);
+  assert.equal(sperrSeite(z), "X");
+  // the open input Y has 1 bar abs, A has 1 bar abs: no drop, no flow, nothing arrives at A
+  assert.equal(z.pA, AUSSEN);
+  assert.equal(durchfluss(z, M).gesamt, 0);
+  // the same from the other position: the higher pressure at X drives the piston to X in 8 ms
+  const y = zustand(1, b(0), b(0), b(0));
+  schritt(y, M, 0.008, { pX: b(6), pY: b(0) });
+  assert.equal(y.s, 0);
+  lauf(y, 0.5, b(6), b(0));
+  assert.equal(y.pA, AUSSEN);
+});
+
+test("nur Y 6 bar: Kolben sperrt Y (s = 1) innerhalb 8 ms, X ist offen und drucklos, A bleibt 0 bar", () => {
+  // 8 ms is the whole travel; 16 sub-steps of 0,5 ms, each 1/16 of the way (exact in binary)
   const z = neuerZustand();
-  schritt(z, M, 0.008, { pL: b(6), pR: b(0) });
+  schritt(z, M, 0.008, { pX: b(0), pY: b(6) });
   assert.equal(z.s, 1);
-  assert.equal(sperrSeite(z), "rechts");
-  // the time constant of the 50 cm³ chamber is V / (qn in mm³/s per bar) = 50000 / 19.5e6 = 2,56 ms:
-  // after 0,1 s (39 time constants) the chamber has the supply pressure
-  lauf(z, 0.1, b(6), b(0));
-  nahe(z.p2, b(6), 1e-6, "p2");
-  assert.equal(z.s, 1);
+  assert.equal(sperrSeite(z), "Y");
+  lauf(z, 0.5, b(0), b(6));
+  assert.equal(z.pA, AUSSEN);
+  assert.equal(durchfluss(z, M).gesamt, 0);
 });
 
-test("TODO(zweidruckventil): nur rechts 6 bar: Körper sperrt links (aus der anderen Lage), p2 → 6 bar", () => {
-  const z = zustand(1, b(0), b(0), b(0));
-  schritt(z, M, 0.008, { pL: b(0), pR: b(6) });
-  assert.equal(z.s, 0);
-  assert.equal(sperrSeite(z), "links");
-  lauf(z, 0.1, b(0), b(6));
-  nahe(z.p2, b(6), 1e-6, "p2");
-});
-
-test("TODO(zweidruckventil): beide 6 bar, links zuerst: Körper bleibt rechts (zuerst kommt)", () => {
+test("beide 6 bar, X zuerst: Kolben bleibt an X, Y ist offen, A = pY = 6 bar (zuletzt kommt durch)", () => {
   const z = lauf(neuerZustand(), 0.05, b(6), b(0));
+  assert.equal(z.pA, AUSSEN);
+  lauf(z, 1, b(6), b(6));
+  // equal pressures: the difference is below 0,05 bar, the piston stays where it is
+  assert.equal(z.s, 0);
+  assert.equal(sperrSeite(z), "X");
+  // after 1 s = 183 time constants, A has the pressure of Y
+  nahe(z.pA, b(6), 1e-6, "pA");
+});
+
+test("beide 6 bar, Y zuerst: Kolben bleibt an Y, X ist offen, A = pX = 6 bar", () => {
+  const z = lauf(neuerZustand(), 0.05, b(0), b(6));
   assert.equal(z.s, 1);
+  assert.equal(z.pA, AUSSEN);
   lauf(z, 1, b(6), b(6));
   assert.equal(z.s, 1);
-  assert.equal(sperrSeite(z), "rechts");
-  nahe(z.p2, b(6), 1e-6);
+  assert.equal(sperrSeite(z), "Y");
+  nahe(z.pA, b(6), 1e-6, "pA");
 });
 
-test("TODO(zweidruckventil): beide 6 bar, rechts zuerst: Körper bleibt links", () => {
-  const z = lauf(zustand(1, b(0), b(0), b(0)), 0.05, b(0), b(6));
-  assert.equal(z.s, 0);
-  lauf(z, 1, b(6), b(6));
-  assert.equal(z.s, 0);
-  assert.equal(sperrSeite(z), "links");
-  nahe(z.p2, b(6), 1e-6);
+test("verschiedene Drücke: A bekommt den kleineren (X 6 / Y 3 → 3 bar, X 3 / Y 6 → 3 bar)", () => {
+  const a = lauf(zustand(1, b(0), b(0), b(0)), 0.3, b(6), b(3));
+  assert.equal(a.s, 0);                              // the higher pressure (X) shuts X
+  nahe(a.pA, b(3), 1e-6, "pA X 6 / Y 3");
+  const c = lauf(zustand(0, b(0), b(0), b(0)), 0.3, b(3), b(6));
+  assert.equal(c.s, 1);                              // the higher pressure (Y) shuts Y
+  nahe(c.pA, b(3), 1e-6, "pA X 3 / Y 6");
 });
 
-test("TODO(zweidruckventil): links 6, rechts 3: sperrt rechts; links 3, rechts 6: sperrt links", () => {
-  const a = lauf(zustand(0, b(0), b(0), b(0)), 0.1, b(6), b(3));
-  assert.equal(a.s, 1);
-  nahe(a.p2, b(6), 1e-6);          // the higher pressure wins, the lower line gets nothing
-  const c = lauf(zustand(1, b(0), b(0), b(0)), 0.1, b(3), b(6));
-  assert.equal(c.s, 0);
-  nahe(c.p2, b(6), 1e-6);
+test("Der höhere Druck sperrt den eigenen Eingang und bestimmt die Lage; bei Gleichheit bleibt sie", () => {
+  const z = neuerZustand();
+  const folge = [[6, 0, 0], [6, 6, 0], [0, 6, 1], [0, 0, 1], [0, 6, 1], [3, 6, 1], [3, 0, 0], [0, 0, 0]];
+  for (const [x, y, s] of folge) {
+    lauf(z, 0.1, b(x), b(y));
+    assert.equal(z.s, s, `X ${x} / Y ${y}`);
+  }
 });
 
-test("TODO(zweidruckventil): Δp unter 0,05 bar: kein Wechsel; darüber: Wechsel", () => {
-  // 0,04 bar towards the right would push the ball to the right seat; it must stay
-  const z = lauf(zustand(0, b(0), b(0), b(0)), 0.1, b(3) + 0.04, b(3));
+test("Δp unter 0,05 bar: kein Wechsel; darüber: Wechsel", () => {
+  // Y higher by 0,04 bar would not move a piston resting at X; X higher by 0,04 would not move one at Y
+  const z = lauf(zustand(0, b(0), b(0), b(0)), 0.1, b(3), b(3) + 0.04);
   assert.equal(z.s, 0);
-  const y = lauf(zustand(1, b(0), b(0), b(0)), 0.1, b(3), b(3) + 0.04);
+  const y = lauf(zustand(1, b(0), b(0), b(0)), 0.1, b(3) + 0.04, b(3));
   assert.equal(y.s, 1);
   // 0,06 bar: it goes
-  assert.equal(lauf(zustand(0, b(0), b(0), b(0)), 0.1, b(3) + 0.06, b(3)).s, 1);
-  assert.equal(lauf(zustand(1, b(0), b(0), b(0)), 0.1, b(3), b(3) + 0.06).s, 0);
+  assert.equal(lauf(zustand(0, b(0), b(0), b(0)), 0.1, b(3), b(3) + 0.06).s, 1);
+  assert.equal(lauf(zustand(1, b(0), b(0), b(0)), 0.1, b(3) + 0.06, b(3)).s, 0);
 });
 
-test("TODO(zweidruckventil): Der Körper kommt nie zwischen den Sitzen zur Ruhe, auch wenn der Druckunterschied unterwegs verschwindet", () => {
+test("Der Kolben kommt nie zwischen den Sitzen zur Ruhe, auch wenn der Druckunterschied unterwegs verschwindet", () => {
   const z = zustand(0, b(0), b(0), b(0));
-  schritt(z, M, 0.002, { pL: b(6), pR: b(0) });      // 2 ms of 8 ms: s = 0,25
+  schritt(z, M, 0.002, { pX: b(0), pY: b(6) });      // 2 ms of 8 ms: s = 0,25
   nahe(z.s, 0.25, 1e-9);
-  lauf(z, 0.1, b(6), b(6));                            // the difference is gone: the ball finishes its way
-  assert.ok(z.s === 0 || z.s === 1, `Körper bei ${z.s}`);
+  lauf(z, 0.1, b(6), b(6));                            // the difference is gone: the piston finishes its way
+  assert.ok(z.s === 0 || z.s === 1, `Kolben bei ${z.s}`);
   assert.equal(z.s, 0);                                // 0,25 is nearer to the seat it came from
 });
 
-test("TODO(zweidruckventil): Eingang links fällt auf 0, rechts 6: Körper wechselt, p2 bleibt 6 (keine Druckspitze nach unten)", () => {
-  // before: left 6 bar, right drucklos, ball at the right seat, chamber full
+test("A fällt, wenn der höhere Eingang wegfällt: X 6 und Y 6, dann X aus → A entlüftet über X auf 0", () => {
   const z = lauf(zustand(0, b(0), b(0), b(0)), 0.1, b(6), b(0));
-  assert.equal(z.s, 1);
-  let tief = z.p2;
-  for (let i = 0; i < 100; i += 1) {                   // 50 ms of 0,5 ms steps
-    schritt(z, M, 0.0005, { pL: b(0), pR: b(6) });
-    tief = Math.min(tief, z.p2);
-  }
+  lauf(z, 0.2, b(6), b(6));
+  nahe(z.pA, b(6), 1e-6);
   assert.equal(z.s, 0);
-  assert.ok(tief >= b(6) - 1e-9, `p2 fiel auf ${tief}`);
-  nahe(z.p2, b(6), 1e-6);
-  // and the same with the right line already at 6 (both on, then left off)
-  const y = lauf(zustand(0, b(0), b(0), b(0)), 0.1, b(6), b(0));
-  lauf(y, 0.1, b(6), b(6));
-  assert.equal(y.s, 1);
-  let tief2 = y.p2;
-  for (let i = 0; i < 100; i += 1) { schritt(y, M, 0.0005, { pL: b(0), pR: b(6) }); tief2 = Math.min(tief2, y.p2); }
-  assert.equal(y.s, 0);
-  assert.ok(tief2 >= b(6) - 1e-9, `p2 fiel auf ${tief2}`);
+  schritt(z, M, 0.0005, { pX: b(0), pY: b(6) });
+  assert.ok(z.s > 0, "der Kolben läuft zu Y");
+  lauf(z, 0.2, b(0), b(6));
+  assert.equal(z.s, 1);
+  assert.ok(z.pA - AUSSEN < 1e-6, `pA = ${z.pA - AUSSEN} bar Überdruck`);
 });
 
-test("TODO(zweidruckventil): beide aus: p2 entlüftet über den offenen Eingang, innerhalb von 50 ms unter 0,1 bar", () => {
-  const z = lauf(zustand(1, b(0), b(0), b(0)), 0.1, b(6), b(0));   // ball right: the LEFT input is the open one
-  nahe(z.p2, b(6), 1e-6);
-  let letzt = z.p2;
-  // the chamber's time constant is 2,6 ms (50 cm³ over 19,5 l/s per bar): 50 ms are 19 of them, 7 bar · e^-19 ≈ 0
-  for (let i = 0; i < 50; i += 1) {                   // 50 ms
-    schritt(z, M, 0.001, { pL: b(0), pR: b(0) });
-    assert.ok(z.p2 <= letzt + 1e-12, "p2 steigt wieder");
-    letzt = z.p2;
+test("Entlüften: nur X an, A voll, Y offen: A fällt in 50 ms unter 0,1 bar, nie wieder steigend", () => {
+  const z = zustand(0, b(6), b(0), b(6));              // piston at X (shut), A at 6 bar
+  nahe(durchfluss(z, M).y, 550 * (1 - 7), 1e-9, "Rückströmen durch Y");
+  let letzt = z.pA;
+  // 50 ms are 9,2 time constants of 5,45 ms: 6 bar · e^-9,2 = 0,6 mbar (Euler a bit less steep: 0,4 mbar)
+  for (let i = 0; i < 50; i += 1) {
+    schritt(z, M, 0.001, { pX: b(6), pY: b(0) });
+    assert.ok(z.pA <= letzt + 1e-12, "pA steigt wieder");
+    letzt = z.pA;
   }
-  assert.ok(z.p2 - AUSSEN < 0.1, `p2 = ${z.p2 - AUSSEN} bar Überdruck`);
-  assert.ok(z.p2 >= AUSSEN);
-  // the venting runs through the open input (left), never through the shut one
-  const q = durchfluss(zustand(1, b(0), b(0), b(6)), M);
-  assert.equal(q.rechts, 0);
-  assert.ok(q.links < 0, "Rückströmen links hat negatives Vorzeichen");
+  assert.ok(z.pA - AUSSEN < 0.1, `pA = ${z.pA - AUSSEN} bar Überdruck`);
+  assert.ok(z.pA >= AUSSEN);
+  assert.equal(z.s, 0);
 });
 
-test("TODO(zweidruckventil): p2 bleibt immer zwischen Umgebung und dem höchsten je gegebenen Eingangsdruck", () => {
+test("Steigt der höhere Druck so, dass die Lage umschlägt, leckt A kurz über den kleineren Druck (und kehrt zurück)", () => {
+  // X 6 and Y 6, A at 6 bar, piston at X. Y jumps to 8 bar: Y is now higher and shuts itself in 8 ms.
+  // While it closes, Y is still open: with a drop of 2 bar it fills A faster than 0,1 bar per ms
+  // (550 l/min · 0,75 · 2 bar = 8,25 l/s·bar... = 0,33 bar/ms in the first ms), so A rises above 6 bar,
+  // but never above the supply of 8 bar.
+  const z = lauf(zustand(0, b(0), b(0), b(0)), 0.3, b(6), b(6));
+  nahe(z.pA, b(6), 1e-6);
+  let hoch = z.pA;
+  for (let i = 0; i < 400; i += 1) {                   // 200 ms of 0,5 ms steps
+    schritt(z, M, 0.0005, { pX: b(6), pY: b(8) });
+    hoch = Math.max(hoch, z.pA);
+    if (i === 40) assert.ok(z.pA - b(6) > 0.01, "A liegt über dem kleineren Druck");
+  }
+  assert.ok(hoch > b(6) + 0.1, `Spitze ${hoch - AUSSEN} bar`);
+  assert.ok(hoch <= b(8) + 1e-12, `Spitze ${hoch - AUSSEN} bar über der Quelle`);
+  assert.equal(z.s, 1);
+  // Y is shut now, X (6 bar) is open: A flows back out through X down to 6 bar
+  nahe(z.pA, b(6), 1e-3, "pA nach der Rückströmung");
+});
+
+test("A bleibt immer zwischen Umgebung und dem höchsten je gegebenen Eingangsdruck", () => {
   const z = neuerZustand();
-  const folge = [[6, 0], [6, 6], [0, 6], [0, 0], [3, 8], [8, 3], [0, 0]];
-  for (const [l, r] of folge) {
+  const folge = [[6, 0], [6, 6], [0, 6], [0, 0], [0, 6], [3, 6], [3, 0], [0, 0], [8, 3], [3, 8]];
+  for (const [x, y] of folge) {
     for (let i = 0; i < 100; i += 1) {
-      schritt(z, M, 0.001, { pL: b(l), pR: b(r) });
-      assert.ok(z.p2 >= AUSSEN - 1e-12 && z.p2 <= b(8) + 1e-12, `${l}/${r}: ${z.p2}`);
+      schritt(z, M, 0.001, { pX: b(x), pY: b(y) });
+      assert.ok(z.pA >= AUSSEN - 1e-12 && z.pA <= b(8) + 1e-12, `${x}/${y}: ${z.pA}`);
       assert.ok(z.s >= 0 && z.s <= 1);
     }
   }
 });
 
-test("TODO(zweidruckventil): gesperrter Eingang: Durchfluss 0 dorthin", () => {
-  // ball right (s = 1) shuts the right input, whatever the pressures are
-  const a = durchfluss(zustand(1, b(6), b(6), b(3)), M);
-  assert.equal(a.rechts, 0);
-  assert.equal(a.links, 1170 * 3);                     // open left side, 3 bar drop
-  // ball left shuts the left input, even though the chamber is above the left line
-  const c = durchfluss(zustand(0, b(0), b(6), b(3)), M);
-  assert.equal(c.links, 0);
-  assert.equal(c.rechts, 1170 * 3);
-  // a line at higher pressure behind a shut seat still gets nothing from the chamber
-  const d = durchfluss(zustand(0, b(8), b(6), b(3)), M);
-  assert.equal(d.links, 0);
-});
-
-test("TODO(zweidruckventil): Normwert: Δp 1 bar über die offene Seite → 1170 l/min", () => {
-  const q = durchfluss(zustand(0, b(0), b(6), b(5)), M);
-  assert.equal(q.rechts, 1170);
-  assert.equal(q.links, 0);
-  assert.equal(q.gesamt, 1170);
-  // linear in Δp: half the drop, half the flow
-  assert.equal(durchfluss(zustand(0, b(0), b(6), b(5.5)), M).gesamt, 585);
-});
-
-test("TODO(zweidruckventil): Rückströmen aus dem Ausgang hat negatives Vorzeichen und zählt in gesamt", () => {
-  // both lines drucklos, ball left (left shut): the chamber at 2 bar abs drains through the right input
-  const q = durchfluss(zustand(0, b(0), b(0), b(0) + 1), M);
-  assert.equal(q.links, 0);
-  assert.equal(q.rechts, -1170);
-  assert.equal(q.gesamt, -1170);
-});
-
-test("TODO(zweidruckventil): Ein Eingang, zu dem der Körper unterwegs ist, entlüftet den Ausgang nicht", () => {
-  // mid-flight (s = 0,5), left line lower than the right by 6 bar, chamber at 6 bar: no flow out to the left
-  const q = durchfluss(zustand(0.5, b(0), b(6), b(6)), M);
-  assert.equal(q.links, 0);
-  assert.equal(q.rechts, 0);
-});
-
-test("TODO(zweidruckventil): Schritt ist vom Bildtakt weitgehend unabhängig", () => {
-  const a = lauf(neuerZustand(), 0.02, b(6), b(0), 1 / 60);
-  const c = lauf(neuerZustand(), 0.02, b(6), b(0), 1 / 120);
-  nahe(a.p2, c.p2, 0.05, "p2 bei 60 und 120 Hz");
-  assert.equal(a.s, c.s);
-  // a huge dt is cut, not exploded
+test("Die acht Schritte der Automatik: A = 0, 6, 0, 0, 0, 3, 0, 0 bar und der Kolben sperrt X, X, Y, Y, Y, Y, X, X", () => {
   const z = neuerZustand();
-  schritt(z, M, 5, { pL: b(6), pR: b(0) });
-  assert.ok(Number.isFinite(z.p2) && z.p2 <= b(6) + 1e-12);
+  const schritte = [
+    [6, 0, 0, "X"],   // only X: Y open and without pressure, A stays 0
+    [6, 6, 6, "X"],   // Y comes last: it gets through, A = pY = 6
+    [0, 6, 0, "Y"],   // X off: Y higher, piston runs to Y, A vents through X
+    [0, 0, 0, "Y"],
+    [0, 6, 0, "Y"],   // only Y: X open and without pressure
+    [3, 6, 3, "Y"],   // Y first, X joins with 3: A = the smaller pressure
+    [3, 0, 0, "X"],   // Y off: X higher, A vents through Y
+    [0, 0, 0, "X"],
+  ];
+  schritte.forEach(([x, y, a, sperrt], i) => {
+    lauf(z, 3, b(x), b(y));
+    nahe(z.pA, b(a), 1e-6, `Schritt ${i + 1}: pA`);
+    assert.equal(sperrSeite(z), sperrt === "Y" ? "Y" : "X", `Schritt ${i + 1}: Sperrseite`);
+    assert.equal(anzeige(z, M).sperrt, sperrt);
+  });
 });
 
-test("TODO(zweidruckventil): sperrSeite: links, rechts oder keiner, solange der Körper unterwegs ist", () => {
-  assert.equal(sperrSeite(zustand(0, 1, 1, 1)), "links");
-  assert.equal(sperrSeite(zustand(1, 1, 1, 1)), "rechts");
+test("gesperrter Eingang: Durchfluss 0 dorthin, auch bei großem Druckgefälle", () => {
+  // piston at X (s = 0) shuts X, whatever the pressures are
+  const a = durchfluss(zustand(0, b(8), b(6), b(3)), M);
+  assert.equal(a.x, 0);
+  assert.equal(a.y, 550 * 3);                          // open Y: 6 − 3 = 3 bar drop
+  // piston at Y shuts Y; X open, 2 bar drop
+  const c = durchfluss(zustand(1, b(5), b(8), b(3)), M);
+  assert.equal(c.y, 0);
+  assert.equal(c.x, 550 * 2);
+  assert.equal(c.gesamt, 1100);
+});
+
+test("Normwert: Δp 1 bar über den offenen Eingang → 550 l/min, linear in Δp", () => {
+  const q = durchfluss(zustand(0, b(6), b(6), b(5)), M);
+  assert.equal(q.y, 550);
+  assert.equal(q.x, 0);
+  assert.equal(q.gesamt, 550);
+  assert.equal(durchfluss(zustand(0, b(6), b(6), b(5.5)), M).gesamt, 275);
+  // half open (s = 0,5): half the flow through each side, both sides carry
+  const m = durchfluss(zustand(0.5, b(6), b(6), b(5)), M);
+  assert.equal(m.x, 275);
+  assert.equal(m.y, 275);
+});
+
+test("Rückströmen aus A hat negatives Vorzeichen und zählt in gesamt", () => {
+  // X is shut, Y is open and drucklos, A at 1 bar gauge (2 abs): A drains through Y
+  const q = durchfluss(zustand(0, b(6), b(0), b(1)), M);
+  assert.equal(q.x, 0);
+  assert.equal(q.y, -550);
+  assert.equal(q.gesamt, -550);
+});
+
+test("Ein Eingang, zu dem der Kolben unterwegs ist, entlüftet A nicht", () => {
+  // s = 0,5, X at 6 bar, Y drucklos: the piston runs to X, so X is the closing input. A at 7 bar is above X
+  // (drop −1 bar), yet nothing flows back through X; the open side Y takes 0,5 · 550 · (1 − 8) = −1925 l/min
+  const q = durchfluss(zustand(0.5, b(6), b(0), b(7)), M);
+  assert.equal(q.x, 0);
+  assert.equal(q.y, -1925);
+  assert.equal(q.gesamt, -1925);
+});
+
+test("Schritt ist vom Bildtakt weitgehend unabhängig", () => {
+  const a = lauf(zustand(0, b(6), b(0), b(6)), 0.02, b(6), b(0), 1 / 60);
+  const c = lauf(zustand(0, b(6), b(0), b(6)), 0.02, b(6), b(0), 1 / 120);
+  nahe(a.pA, c.pA, 0.05, "pA bei 60 und 120 Hz");
+  assert.ok(a.pA < b(6) - 1, "A fällt in 20 ms deutlich");
+  const d = lauf(neuerZustand(), 0.02, b(0), b(6), 1 / 60);
+  const e = lauf(neuerZustand(), 0.02, b(0), b(6), 1 / 120);
+  assert.equal(d.s, e.s);
+  // a huge dt is cut, not exploded
+  const z = zustand(0, b(6), b(6), b(0));
+  schritt(z, M, 5, { pX: b(6), pY: b(6) });
+  assert.ok(Number.isFinite(z.pA) && z.pA <= b(6) + 1e-12);
+});
+
+test("sperrSeite: X, Y oder keiner, solange der Kolben unterwegs ist", () => {
+  assert.equal(sperrSeite(zustand(0, 1, 1, 1)), "X");
+  assert.equal(sperrSeite(zustand(1, 1, 1, 1)), "Y");
   assert.equal(sperrSeite(zustand(0.5, 1, 1, 1)), null);
 });
 
-test("TODO(zweidruckventil): anzeige rundet: Überdruck auf 0,1 bar, Durchfluss auf ganze l/min", () => {
+test("anzeige rundet: Überdruck auf 0,1 bar, Durchfluss auf ganze l/min", () => {
   const z = zustand(1, b(6), b(0), b(5.96));
   const a = anzeige(z, M);
-  // left open, drop 7 − 6,96 = 0,04 bar: 1170 · 0,04 = 46,8 → 47; the right input is shut
-  assert.deepEqual(a, { pL: 6, pR: 0, p2: 6, sperrt: "rechts", links: 47, rechts: 0, gesamt: 47 });
-  assert.ok(Number.isInteger(a.links) && Number.isInteger(a.gesamt));
+  // piston at Y shuts Y; X open, drop 7 − 6,96 = 0,04 bar: 550 · 0,04 = 22 l/min
+  assert.deepEqual(a, { pX: 6, pY: 0, pA: 6, sperrt: "Y", x: 22, y: 0, gesamt: 22 });
+  assert.ok(Number.isInteger(a.x) && Number.isInteger(a.gesamt));
+  const v = anzeige(zustand(0, b(6), b(0), b(0.04)), M);
+  // Y open, drop 1 − 1,04 = −0,04 bar: −22 l/min
+  assert.equal(v.gesamt, -22);
+  assert.equal(v.pA, 0);
 });
 
-test("TODO(zweidruckventil): anzeigeZeilen: zwei Zeilen, deutsches Komma, nennt den gesperrten Eingang", () => {
+test("anzeigeZeilen: zwei Zeilen, deutsches Komma, Zahl und Einheit mit geschütztem Leerzeichen, nennt den gesperrten Eingang", () => {
   const z = zustand(1, b(6), b(0), b(6));
   assert.deepEqual(anzeigeZeilen(anzeige(z, M)), [
-    "Eingang links 6,0 bar · Eingang rechts 0,0 bar · Ausgang 2 6,0 bar",
-    "Körper sperrt: rechts · Durchfluss 0 l/min",
+    "Eingang X 6,0 bar · Eingang Y 0,0 bar · Ausgang A 6,0 bar",
+    "Kolben sperrt: Y · Durchfluss 0 l/min",
   ]);
-  const y = zustand(0, b(6.5), b(8), b(5));
-  // right open, drop 8 − 5 = 3 bar → 3510 l/min
+  const y = zustand(0, b(8), b(6.5), b(5));
+  // piston at X, Y open, drop 7,5 − 6 = 1,5 bar → 825 l/min
   assert.deepEqual(anzeigeZeilen(anzeige(y, M)), [
-    "Eingang links 6,5 bar · Eingang rechts 8,0 bar · Ausgang 2 5,0 bar",
-    "Körper sperrt: links · Durchfluss 3510 l/min",
+    "Eingang X 8,0 bar · Eingang Y 6,5 bar · Ausgang A 5,0 bar",
+    "Kolben sperrt: X · Durchfluss 825 l/min",
   ]);
   const w = zustand(0.4, b(0), b(0), b(0));
-  assert.match(anzeigeZeilen(anzeige(w, M))[1], /^Körper sperrt: – · /);
+  assert.match(anzeigeZeilen(anzeige(w, M))[1], /^Kolben sperrt: – · /);
   // venting: the sign shows as a proper minus
   const v = zustand(0, b(0), b(0), b(1));
-  assert.match(anzeigeZeilen(anzeige(v, M))[1], /Durchfluss −1170 l\/min$/);
+  assert.match(anzeigeZeilen(anzeige(v, M))[1], /Durchfluss −550 l\/min$/);
 });
