@@ -3,27 +3,26 @@
 // page test counts them and the sentences. Every number comes from the model that moves the
 // parts (figur/zweidruckventil.mjs). The entries keep the numbers of the specification; the
 // take-apart order is the one in the build script (outside first).
-// What the catalogue gives (Festo OS-1/4-B) is said as such; what is derived, assumed or
-// redrawn from the Bosch cutaway model says so.
-import { OS_1_4 as M } from "../../../figur/zweidruckventil.mjs";
+// What the catalogue gives (Festo ZK-1/8-B, data sheet 6680 and catalogue page 5) is said as such;
+// what is assumed or redrawn from the Bosch cutaway model says so.
+import { ZK_1_8 as M } from "../../../figur/zweidruckventil.mjs";
 import { kommaZahl as komma } from "../../../figur/seite.mjs";
 
 const ms = Math.round(M.schaltzeit * 1000);
 
-// TODO(zweidruckventil): die Legende: jedes sichtbare Teil der Quelle, je Eintrag mindestens zwei Sätze, Zahlen aus dem Modell
 export const LEGENDE = [
-  { nr: "01", piece: "anschluss2", name: "Anschluss 2 oben mit Verschraubung und Schlauch",
-    satz: "Der Ausgang liegt oben in der Mitte: eine Steckverschraubung G1/4 mit einem kurzen Schlauchstück, hier nach wenigen Zentimetern abgeschnitten. Von hier geht die Luft weiter zum Verbraucher, zum Beispiel zum Steuerkolben eines Ventils. Der Lösering am Ende der Verschraubung gibt den Schlauch frei, wenn man ihn eindrückt." },
-  { nr: "02", piece: "anschluss1l", name: "Anschluss 1 links mit Verschraubung und Schlauch",
-    satz: "Der erste Eingang sitzt am linken Ende der Durchgangsbohrung. Die Verschraubung ist ins Verschlussstück geschraubt, daran steckt die Signalleitung von einem Taster oder Ventil. Beide Eingänge tragen die Ziffer 1, denn sie sind gleichwertig: Das Ventil macht keinen Unterschied zwischen links und rechts." },
-  { nr: "03", piece: "anschluss1r", name: "Anschluss 1 rechts mit Verschraubung und Schlauch",
-    satz: "Der zweite Eingang liegt am rechten Ende der Bohrung; seine Verschraubung sitzt unmittelbar im Gewinde des Gehäuses, ohne Verschlussstück. Auch hier steckt die Signalleitung im Schlauchstück. Alle drei Anschlüsse haben das Gewinde G1/4 (Katalog), und der Durchfluss über jeden Eingang ist gleich groß, denn das Ventil ist spiegelbildlich aufgebaut (angenommen)." },
-  { nr: "04", piece: "stopfen", name: "Verschlussstück mit Sitz",
-    satz: `Das Verschlussstück ist links in das Gehäuse geschraubt, so wie es das Bosch-Schnittmodell zeigt; durch diese Seite lässt sich der Schaltkörper einlegen. Sein Innenende trägt den linken Sitz, eine Bohrung mit Ø ${komma(M.nennweite)} mm und einer Fase, auf die sich der Körper legt (Nennweite laut Katalog, die Form dem Schnittmodell nachgezeichnet). Außen dichtet ein O-Ring in einer Nut.` },
-  { nr: "05", piece: "oring", name: "O-Ring",
-    satz: "Der O-Ring aus NBR sitzt in der Nut des Verschlussstücks und dichtet es gegen die Gehäusebohrung ab: Ohne ihn würde die Luft außen am Verschlussstück vorbei ins Freie gehen. Er ist klein und fährt beim Zerlegen mit dem Verschlussstück, hat aber seine eigene Nummer. Im Schnitt sieht man ihn als zwei Kreise." },
-  { nr: "06", piece: "koerper", name: "Schaltkörper (Gummi)",
-    satz: `Der Schaltkörper ist ein tonnenförmiges Gummiteil, das lose in der Kammer liegt. Der höhere Druck schiebt ihn gegen den Sitz des anderen Eingangs und sperrt ihn; die Luft strömt außen um den Körper herum zum Ausgang. Im Modell wechselt er erst ab ${komma(M.schaltdruck)} bar Druckunterschied (angenommen) und braucht ${ms} ms für den Weg von Sitz zu Sitz (angenommen); die ${M.hub} mm Hub sind in der Zeichnung überhöht.` },
-  { nr: "07", piece: "gehaeuse", name: "Gehäuse mit Ausgangsbohrung und Befestigungsbohrungen",
-    satz: `Das Gehäuse (Aluminium, 110 g laut Katalog) ist ein Block mit einer durchgehenden Bohrung; der Ausgang zweigt in der Mitte nach oben ab und trägt das große Gewinde G1/4. Zwei Bohrungen quer zum Block dienen der Befestigung. Der Katalog nennt ${M.qn} l/min bei 1 bar Druckabfall und 1 bis 10 bar Betriebsdruck. Die Maße sind dem Bosch-Schnittmodell nachgezeichnet, nicht vermessen.` },
+  { nr: "01", piece: "anschluss2", name: "Anschluss A oben mit Verschraubung und Schlauch",
+    satz: "Der Ausgang A liegt oben in der Mitte: eine Steckverschraubung mit einem kurzen Schlauchstück, hier nach wenigen Millimetern abgeschnitten. Von hier geht die Luft weiter zum Verbraucher, zum Beispiel zum Steuerkolben eines Ventils. Das Gewinde G1/8 ist Katalogwert, die Verschraubung ist verkleinert nachgezeichnet (angenommen)." },
+  { nr: "02", piece: "anschlussX", name: "Anschluss X links mit Verschraubung und Schlauch",
+    satz: "Der Eingang X sitzt am linken Ende der durchgehenden Bohrung; die Verschraubung steckt im Gewinde G1/8 des Blocks, daran die Signalleitung von einem Taster oder Ventil. Im Schaltzeichen tragen beide Eingänge die Ziffer 1, denn das Ventil ist links und rechts gleich gebaut." },
+  { nr: "03", piece: "anschlussY", name: "Anschluss Y rechts mit Verschraubung und Schlauch",
+    satz: "Der Eingang Y am rechten Ende ist das Spiegelbild von X, auch er hat das Gewinde G1/8. Welcher Eingang zuerst Druck bekommt, ist dem Ventil gleich; wichtig ist nur, welcher Druck der höhere ist und welcher zuletzt kommt." },
+  { nr: "04", piece: "dichtungX", name: "Dichtring am Kopf X",
+    satz: "Der schwarze Dichtring (NBR laut Datenblatt) sitzt in einer Nut auf der Innenseite des linken Kopfes und legt sich auf das Ende des Halses: Dann ist der Eingang X zu. Er ist klein und fährt beim Zerlegen mit dem Kolben, hat aber seine eigene Nummer." },
+  { nr: "05", piece: "dichtungY", name: "Dichtring am Kopf Y",
+    satz: "Der gleiche Ring sitzt auf der Innenseite des rechten Kopfes und dichtet auf dem anderen Halsende. Immer liegt einer der beiden Ringe am Hals, der andere ist um den Hub abgehoben; im Schnitt sieht man ihn als zwei Kreise." },
+  { nr: "06", piece: "kolben", name: "Hantelkolben",
+    satz: `Der Hantelkolben hat einen Schaft und zwei Köpfe, die außerhalb des Halses sitzen: Der höhere Druck presst seinen eigenen Kopf aufs Halsende und sperrt so diesen Eingang, der Kolben wandert und hebt den anderen Kopf ab. Im Modell wechselt er ab ${komma(M.schaltdruck)} bar Druckunterschied und braucht ${ms} ms von Sitz zu Sitz (beides angenommen); die ${M.hub} mm Hub sind überhöht. Messing und Einbau sind dem Schnittmodell von Bosch nachgezeichnet, für das Festo-Ventil nicht belegt.` },
+  { nr: "07", piece: "gehaeuse", name: "Gehäuse mit Hals und Befestigungsbohrungen",
+    satz: `Das Gehäuse (Aluminium, eloxiert, laut Datenblatt) ist ein Block von 40 × 16 × 32 mm mit durchgehender Bohrung; in der Mitte ragt der Hals nach innen, und der Ausgang A zweigt dort nach oben ab. Zwei Bohrungen quer durch den Block dienen der Befestigung. Der Katalog nennt ${M.qn} l/min bei 1 bar Druckabfall; die Innenmaße sind nachgezeichnet, nicht vermessen.` },
 ];
