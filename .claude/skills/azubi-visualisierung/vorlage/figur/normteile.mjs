@@ -127,6 +127,32 @@ function steckverschraubungG14(kurz) {
 export const STECKVERSCHRAUBUNG_G14 = steckverschraubungG14(false);
 export const STECKVERSCHRAUBUNG_G14_KURZ = steckverschraubungG14(true);
 
+/**
+ * The compact fitting scaled to a smaller thread: every radius and length along the port axis times `faktor`, rounded to 0,05 mm (the hose to 0,1 mm); the
+ * hose stub keeps its length (`schlauchLaenge`) and the threaded stub the length `gewinde`. For G1/8 the factor is 0,74: the thread's
+ * outside diameter 9,73 mm over G1/4's 13,16 mm. Annahme, like the G1/4 fitting: sizes scaled, not taken from a catalogue.
+ */
+function steckverschraubungSkaliert(basis, faktor, gewinde) {
+  const r = (v) => Math.round((v * faktor) / 0.05) * 0.05;
+  const q = (v) => Math.round(v * 100) / 100;
+  const m = basis.masse;
+  const hex = q(r(m.sechskant[1])), koerper = q(r(m.koerper[1])), ring = q(r(m.ring[1]));
+  const r1 = (v) => q(Math.round((v * faktor) / 0.1) * 0.1);   // the hose: a tenth of a millimetre
+  const rPort = q(r(basis.rPort)), rStummel = q(rPort - 0.2), rIn = r1(basis.rSchlauch);
+  return {
+    rPort, rStummel, rSchlauch: rIn, rSchlauchInnen: r1(basis.rSchlauchInnen), schlauchLaenge: basis.schlauchLaenge,
+    masse: { gewinde: [-gewinde, 0], sechskant: [0, hex], rS: q(r(m.rS)), koerper: [hex, koerper], rK: q(r(m.rK)), ring: [koerper, ring], rR: q(r(m.rR)) },
+    schnitt: [
+      [[-gewinde, 0], rIn, rStummel, 1],
+      [[0, hex], rIn, q(r(6.6)), -1],
+      [[hex, koerper], rIn, q(r(m.rK)), 1],
+      [[koerper, ring], rIn, q(r(m.rR)), -1],
+    ],
+  };
+}
+/** The compact push-in fitting G1/8 (ZK-1/8-B: 1/8 inch ports): the G1/4 one scaled by 0,74, threaded stub 8 mm. */
+export const STECKVERSCHRAUBUNG_G18_KURZ = steckverschraubungSkaliert(STECKVERSCHRAUBUNG_G14_KURZ, 0.74, 8);
+
 export function normteile({ P, rec, put, gruppe }) {
   const at = (p) => k.iso(p, P);
   const V = G.viewOf(P);

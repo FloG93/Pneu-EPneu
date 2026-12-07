@@ -133,3 +133,24 @@ test("Druckfeder: ein kleines Stück je Wendel macht eine kleine Feder glatt (fe
   const punkte = (teile) => teile.join("").match(/ L/g)?.length ?? teile.join("").length;
   assert.ok(punkte(fein) > 2 * punkte(standard));
 });
+
+test("Steckverschraubung G1/8: die kompakte G1/4 um 0,74 verkleinert, das G1/4-Maß bleibt unverändert", async () => {
+  const { STECKVERSCHRAUBUNG_G14_KURZ: K, STECKVERSCHRAUBUNG_G18_KURZ: S } = await import("../normteile.mjs");
+  // G1/4 as it always was
+  assert.equal(K.rPort, 6.5);
+  assert.deepEqual(K.masse.ring, [8, 9.5]);
+  // G1/8: thread outside Ø 9,73 mm over 13,16 mm = 0,74; thread bore radius 4,8 (Ø 9,6)
+  assert.equal(S.rPort, 4.8);
+  assert.equal(S.rStummel, 4.6, "der Zapfen sitzt mit 0,2 mm Luft im Gewinde");
+  assert.equal(S.rSchlauch, 3, "Schlauch Ø 6");
+  assert.equal(S.rSchlauchInnen, 2.2);
+  assert.deepEqual(S.masse.gewinde, [-8, 0]);
+  assert.deepEqual(S.masse.sechskant, [0, 2.6]);
+  assert.deepEqual(S.masse.koerper, [2.6, 5.9]);
+  assert.deepEqual(S.masse.ring, [5.9, 7.05]);
+  // every wall of the section lies outside the bore (the hose's outer radius) and inside the outermost radius
+  for (const [[s0, s1], rIn, rAus] of S.schnitt) assert.ok(s1 > s0 && rIn === S.rSchlauch && rAus > rIn, `${s0}..${s1}`);
+  // smaller than the G1/4 fitting everywhere
+  assert.ok(S.masse.ring[1] < K.masse.ring[1] && S.masse.rS < K.masse.rS && S.masse.rK < K.masse.rK && S.masse.rR < K.masse.rR);
+  assert.equal(S.schlauchLaenge, K.schlauchLaenge, "das Schlauchstück behält seine Länge");
+});
