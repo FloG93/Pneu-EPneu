@@ -146,3 +146,28 @@ test("Im Text der Seite steht keine Zahl mit sechs oder mehr Nachkommastellen (F
   const legende = LEGENDE.map((e) => e.satz).join(" ").match(/\d+[.,]\d{6,}/g) ?? [];
   assert.deepEqual(legende, []);
 });
+
+test("Textkorrekturen der Abschlussprüfung: Schaltzeichen-Satz, 1100 l/min, belegt gegen angenommen, nichts ohne Quelle als Katalog, Zweck, Schreibweise", () => {
+  const legende = (nr) => LEGENDE.find((e) => e.nr === nr).satz;
+  // 1. the sentence under the symbol says what the symbol draws: free path 1 -> 2, the ball in the branch 2 -> 3
+  assert.match(html, /Von 1 nach 2 strömt die Luft frei durch den offenen Sitz links\. Der Zweig von 2 über die Kugel und das Schalldämpfersymbol nach 3 ist durch die Kugel gesperrt/);
+  assert.ok(!/solange die Kugel nicht auf ihm liegt/.test(html), "die Kugel liegt im Zweig 2 → 3, nicht auf dem Weg 1 → 2");
+  // 2. the catalogue measures at 6 -> 5 bar; the display puts 1100 l/min on 1 bar against the ambient, and says so
+  assert.ok(!/je bei 1 bar Druckabfall/.test(html + legende("08")), "der Katalog misst bei 6 → 5 bar, nicht bei 1 bar Druckabfall");
+  assert.match(legende("08"), /Normwerte \(6 → 5 bar\)/);
+  assert.match(html, new RegExp(`Normwerte \\(6 → 5 bar\\) und ${M.qEntMax} l/min`));
+  assert.match(html, new RegExp(`legt den Katalogwert von ${M.qEnt} l/min auf einen Druckabfall von 1 bar gegen die Umgebung \\(p2 = 1 bar Überdruck\\)`));
+  // 3. what is proven and what is assumed, as the sources say it
+  assert.match(html, /Aus dem Katalog belegt sind die drei Durchflüsse, G1\/4[^.]*95 dB\(A\), die Außenmaße, das Gewicht, die Werkstoffe \(Zink-Druckguss, NBR\) und der Aufbau des Funktionsschnitts/);
+  assert.match(html, /Angenommen sind die Innenmaße, der Hub, die Form der Lippen und der Werkstoff des Schalldämpfers/);
+  assert.ok(!/Katalog sind nur/.test(html), "zu streng: Gewicht, Werkstoffe und Aufbau sind belegt");
+  // 4. nothing without a source stands as fact
+  assert.match(legende("03"), /vermutlich[^.]*\(angenommen, ohne Quelle\)/);
+  assert.ok(!/ohne ihn würde das poröse Teil/.test(legende("03")));
+  assert.ok(!/langer, enger Weg/.test(html), "„eng“ steht in keiner Quelle");
+  // 5. the purpose, without a number and without a superlative
+  assert.match(sichtbarerText(html), /entlüftet die Kammer des Zylinders schneller und der Kolben fährt dadurch schneller ein oder aus/);
+  assert.ok(!/schneller als|schnellste|am schnellsten|jede andere|jedes andere/.test(sichtbarerText(html)), "kein Vergleich und kein Superlativ");
+  // 6. spelling
+  assert.ok(!/statt dessen/.test(html + LEGENDE.map((e) => e.satz).join(" ")), "„stattdessen“ in einem Wort");
+});
