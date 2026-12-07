@@ -488,7 +488,6 @@ Aus dem Katalog stammt das Gewinde G1/4; <strong>welches Ende Innengewinde und w
 <p>Das <a href="../Wechselventil/">Wechselventil</a> hat zwei Eingänge und einen Ausgang und wählt den höheren Druck; das Schnellentlüftungsventil hat nur einen Eingang und einen Ausgang und dazu den Weg ins Freie. Das <a href="../Drosselrueckschlagventil/">Drosselrückschlagventil</a> bremst die Luft, ohne sie ins Freie zu lassen. Das <a href="../Rueckschlagventil/">Rückschlagventil</a> sperrt nur einen Weg und hat keine Entlüftung.</p>
 <p class="hinweis">Alle Zahlen kommen aus dem Modell, das auch die Manschette und die Farben bewegt. Katalog sind nur die drei Durchflüsse, G1/4 an den Anschlüssen 1 und 2, der Betriebsdruck von 0,5 bis 10 bar (die Regler gehen von 0 bis ${P_MAX} bar; darunter gilt das nur im Modell), 95 dB(A) und die Außenmaße. Alles andere ist angenommen: Der Durchfluss wächst im Modell linear mit dem Druckabfall; die Anzeige begrenzt das Belüften deshalb auf das Doppelte des Katalogwerts, <strong>${Q_MAX} l/min</strong>, und schreibt dann „(begrenzt)“ dazu. Angenommen sind außerdem die ${komma(M.volumen2 / 1000, 0)} cm³ hinter dem Ausgang, die Schaltzeit, das Band von ${BAND} bar und alle Maße im Inneren. Das Modell ist ideal dicht, ein echtes Ventil verliert etwas. Die Teilchen zeigen die Luft in der Schnittebene und nur, solange die Manschette sichtbar frei steht.</p>
 <a class="zurueck" href="../">← Zurück zur Übersicht</a>
-<!-- TODO(schnellentlueftungsventil): Wächter, wird zuletzt entfernt -->
 </div>`;
 
 // the section tones of the nozzle's neighbours: the metal ring ("k") and the silencer ("d", with its cross-hatching)
@@ -499,7 +498,6 @@ SS.seiteSchreiben({
   css: EIGENES_CSS,
   titel: "Schnellentlüftungsventil – Pneumatik",
   kartenTitel: "Schnellentlüftungsventil",
-  // the draft guard (a TODO( marker, see LESETEXT) stays until the page is ready to show
   hinweis: "Eingang 1 einstellen, Automatik, Zeitlupe, zerlegen",
   anzeige: ANZEIGE,
   schluessel: [

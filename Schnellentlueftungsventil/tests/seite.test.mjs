@@ -101,7 +101,7 @@ test("Der Text sagt die Annahmen und die Abgrenzung: nachgezeichnet, Innen-/Auß
   assert.match(html, /nachgezeichnet nach diesem Schnittbild/);
   assert.match(html, /welches Ende Innengewinde und welches Außengewinde hat<\/strong>, ist in der Seite <strong>angenommen<\/strong>/);
   assert.match(html, /Sechskant am Zapfen ist in der Zeichnung ein <strong>Zylinder<\/strong>/);
-  assert.match(html, /95 dB\(A\)/);
+  assert.ok((html.match(/95 dB\(A\)/g) ?? []).length >= 4, "95 dB(A): in der Legende des Schalldämpfers und dreimal im Text");
   assert.match(html, /folgt dem Druck an 1 nach unten/);
   assert.match(html, /entlüftet <strong>nur bis 1 bar<\/strong>/);
   assert.match(html, /direkt am Zylinder<\/strong> eingebaut/);
