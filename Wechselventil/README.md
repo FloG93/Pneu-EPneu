@@ -32,7 +32,7 @@ Ausgang; der Ausgang entlüftet nur über einen offenen Eingang.
 | 1 | 1 | 1 |
 
 Wozu das gut ist, erklärt die Seite im Text: Zwei Taster oder Hand und Automatik führen in eine Signalleitung zusammen, ohne
-dass sie sich gegenseitig belüften. Das Zweidruckventil (UND) folgt später; wie ein Ventil von einem Signal geschaltet wird:
+dass sie sich gegenseitig belüften. Das Gegenstück, das [Zweidruckventil](../Zweidruckventil/) (UND), sperrt dagegen den eigenen Eingang; wie ein Ventil von einem Signal geschaltet wird:
 [3/2-Wegeventil](../Wegeventil-3-2/), und was am Ausgang meist hängt: [doppeltwirkender Zylinder](../Zylinder-Doppeltwirkend/).
 
 ## Was man tun kann
@@ -123,7 +123,7 @@ Schnittmodell von Bosch (Wikimedia Commons, *Shuttle valve intersection*).
   Unterlagen von Festo Didactic heißt der zweite Eingang **1/3** (so auch in der SMC-Symboltabelle: 1 / 3 / 2 mit dem Ausgang unten); hier
   tragen beide Eingänge die 1. Die Kugel liegt nur in der Zeitlupe über dem Knotenpunkt des Symbols.
 - **Der Strom** in der Zeichnung ist die Luft in der Schnittebene, in Wirklichkeit strömt sie rundherum durch den Spalt.
-- Es ist kein **Verbraucher** angeschlossen; ein Schaltungsbeispiel mit Zylinder und das Zweidruckventil (UND) folgen später.
+- Es ist kein **Verbraucher** angeschlossen; ein Schaltungsbeispiel mit Zylinder folgt später; das Zweidruckventil (UND) ist die [eigene Seite](../Zweidruckventil/).
 
 **Vereinfachungen in der Zeichnung:** Alle Drehteile sind **durch die Mitte aufgeschnitten**; sobald ein Teil beim Zerlegen seinen
 Platz verlässt, wird es **ganz** gezeichnet. Die Steckverschraubungen sind kompakt und vereinfacht (Gewinde, Sechskant, Körper,
