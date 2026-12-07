@@ -16,10 +16,11 @@ Erklärte Bauteile für Auszubildende: jedes als interaktive isometrische Zeichn
 | **Sperr- und Stromventile** | **Drosselrückschlagventil** | Schnitt durch ein einstellbares Drosselrückschlagventil (G¼, Vorbild Festo GR/GRA) in seiner echten Bauform: Der Zapfen der Rändelschraube bildet mit der Bohrung des Ventileinsatzes den Ringspalt, die Lippe einer Dichtmanschette ist das Rückschlagventil. Von 1 nach 2 sperrt sie, von 2 nach 1 klappt sie nach innen. Kräftiges Blau steht unter Druck, blasses ist entspannt, das Schaltzeichen färbt den durchströmten Zweig. Richtung, Drosselschraube, Knopf zum Zerlegen. | [Öffnen](https://flog93.github.io/Pneu-EPneu/Drosselrueckschlagventil/) |
 | **Sperr- und Stromventile** | **Wechselventil (ODER)** | Schnitt durch ein Wechselventil (G¼, Zahlen vom Festo OS-1/4-B, Innenaufbau nach einem Schnittmodell von Bosch): Der lose Gummikörper liegt zwischen zwei Sitzen; der höhere Druck sperrt den anderen Eingang, bei gleichem Druck bleibt der Körper liegen (wer zuerst kommt). Kräftiges Blau steht unter Druck, blasses ist drucklos, das Schaltzeichen schaltet mit. Zwei Regler, Automatik mit acht Schritten, Zeitlupe, Knopf zum Zerlegen. | [Öffnen](https://flog93.github.io/Pneu-EPneu/Wechselventil/) |
 | **Sperr- und Stromventile** | **Schnellentlüftungsventil** | Schnitt durch ein Schnellentlüftungsventil mit Schalldämpfer (G¼, Zahlen und Außenmaße vom Festo SEU-1/4, das Innere nachgezeichnet nach dem Funktionsschnitt des Katalogs): Eine Gummimanschette mit Lippen liegt lose zwischen dem Sitz des Eingangs und der Düse der Entlüftung. Von 1 nach 2 hebt der Druck sie an die Düse, und die Luft strömt an ihr vorbei; fällt der Druck an 1, drückt die Luft aus 2 sie auf den Sitz und entweicht direkt durch Düse und Schalldämpfer, bis p2 den Druck an 1 erreicht hat. Kräftiges Blau steht unter Druck, blasses ist drucklos, das Schaltzeichen schaltet mit. Regler, Automatik mit acht Schritten, Zeitlupe, Knopf zum Zerlegen. | [Öffnen](https://flog93.github.io/Pneu-EPneu/Schnellentlueftungsventil/) |
+| **Sperr- und Stromventile** | **Zweidruckventil (UND)** | Schnitt durch ein Zweidruckventil (G⅛, Zahlen vom Festo ZK-1/8-B, Innenaufbau nach einem Schnittmodell von Bosch): Ein Hantelkolben mit einem Kopf an jedem Ende des Halses; der höhere Druck presst seinen eigenen Kopf auf das Halsende und sperrt diesen Eingang, die Luft des niedrigeren Eingangs geht zum Ausgang, der also den kleineren Druck bekommt. Mit nur einem Signal bleibt der Ausgang drucklos. Kräftiges Blau steht unter Druck, blasses ist drucklos, das Schaltzeichen schaltet mit. Zwei Regler, Automatik durch die Wahrheitstabelle, Zeitlupe, Knopf zum Zerlegen. | [Öffnen](https://flog93.github.io/Pneu-EPneu/Zweidruckventil/) |
 
 [![Doppeltwirkender Zylinder im Schnitt, mit strömender Druckluft](docs/bilder/schnitt-nah.png)](https://flog93.github.io/Pneu-EPneu/Zylinder-Doppeltwirkend/)
 
-Weitere Bauteile sind auf der Übersichtsseite als Kacheln angelegt und kommen nach und nach dazu: Zylinder mit beidseitiger Kolbenstange, Teleskop- und Tandemzylinder, kolbenstangenloser Zylinder; 4/2- und 5/3-Wegeventile; das Zweidruckventil; dazu die E-Pneumatik mit Magnetspule, Relais und Stromlaufplan.
+Weitere Bauteile sind auf der Übersichtsseite als Kacheln angelegt und kommen nach und nach dazu: Zylinder mit beidseitiger Kolbenstange, Teleskop- und Tandemzylinder, kolbenstangenloser Zylinder; 4/2- und 5/3-Wegeventile; dazu die E-Pneumatik mit Magnetspule, Relais und Stromlaufplan.
 
 ## Für wen das gemacht ist
 
@@ -63,6 +64,10 @@ Wechselventil/              Bauteilseite
   index.html                erzeugt, nicht von Hand geschrieben
   favicon.svg, vorschau.svg (Kachelbild), README.md
   tests/tools/build-wechsel.mjs    Geometrie + vier Datentabellen
+Zweidruckventil/            Bauteilseite
+  index.html                erzeugt, nicht von Hand geschrieben
+  favicon.svg, vorschau.svg (Kachelbild), README.md
+  tests/tools/build-zweidruckventil.mjs    Geometrie + vier Datentabellen
 figur/                      Gemeinsames Gerüst aller Figuren (keine index.html,
                             wird deshalb nicht veröffentlicht)
   pneumatik.mjs             Rechenmodell: Flächen, Kräfte, Drücke, Bewegung
@@ -70,6 +75,7 @@ figur/                      Gemeinsames Gerüst aller Figuren (keine index.html,
   wechselventil.mjs         Rechenmodell: Wechselventil (Körper, Sitze, Ausgangsdruck, Durchfluss)
   rueckschlagventil.mjs     Rechenmodell: Rückschlagventil (Teller, Öffnungsdruck, eingesperrter Druck, Durchfluss)
   schnellentlueftungsventil.mjs  Rechenmodell: Schnellentlüftungsventil (Manschette, Belüften, Entlüften, Druck folgt nach unten)
+  zweidruckventil.mjs       Rechenmodell: Zweidruckventil (Kolben, Sperren des höheren Drucks, Ausgang = kleinerer Druck, Durchfluss)
   explode.mjs               Explosion: Wege, Federn, Tiefensortierung
   legende.mjs               Legende, Nummern, Erklärzeile
   ventil.mjs                Rechenmodell des Wegeventils: Schieber, Steuerkammern, Schaltzeit
@@ -140,6 +146,7 @@ npm run test:drossel          # nur die Tests des Drosselrückschlagventils
 npm run test:wechsel          # nur die Tests des Wechselventils
 npm run test:rueckschlagventil  # nur die Tests des Rückschlagventils
 npm run test:schnellentlueftungsventil  # nur die Tests des Schnellentlüftungsventils
+npm run test:zweidruckventil  # nur die Tests des Zweidruckventils
 ```
 
 ```bash
@@ -181,6 +188,9 @@ npm run pruef:browser:rueckschlagventil  # Browsertest, Server auf Port 8311 nö
 npm run bau:schnellentlueftungsventil            # erzeugt Schnellentlueftungsventil/index.html neu
 npm run pruef:schnellentlueftungsventil          # prüft dort Geometrie in Ruhe und zerlegt
 npm run pruef:browser:schnellentlueftungsventil  # Browsertest, Server auf Port 8311 nötig
+npm run bau:zweidruckventil            # erzeugt Zweidruckventil/index.html neu
+npm run pruef:zweidruckventil          # prüft dort Geometrie in Ruhe und zerlegt
+npm run pruef:browser:zweidruckventil  # Browsertest, Server auf Port 8311 nötig
 npm run gate -- Wechselventil  # alle Tore einer Seite, eine Zeile je Tor (Server wird selbst gestartet)
 npm run gate:alle              # alle Seiten, Tabelle Seite × Tor
 npm run neu:schnittseite -- <Ordner> <id> "<Name>"   # neue Seite der Schnitt-Familie, bau- und prüfbar
