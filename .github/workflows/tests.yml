@@ -31,6 +31,8 @@ jobs:
         run: npm run pruef:rueckschlagventil
       - name: Geometrie des Schnellentlüftungsventils prüfen
         run: npm run pruef:schnellentlueftungsventil
+      - name: Geometrie des Zweidruckventil prüfen
+        run: npm run pruef:zweidruckventil
       - name: Erzeugte Seiten sind aktuell
         # npm test und die Prüfschritte bauen die Seiten neu; ein vergessener
         # Neubau im Commit zeigt sich als Unterschied.
