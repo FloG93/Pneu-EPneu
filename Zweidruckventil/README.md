@@ -113,8 +113,8 @@ nach dem **Bosch-Schnittmodell**: Das ist die Bauform dieses Bauteiltyps, **nich
   von 0 auf 6 bar, bekommt A über den noch offenen Eingang Y einen kurzen **Stoß von etwa 2,25 bar**, der nach dem Umstellen über X wieder abfließt (0,45 bis 0,52 bar schon nach 0,5 ms; im Modelltest
   festgehalten). Springt Y von 6 auf 8 bar, während A auf 6 bar steht, schlägt A kurz auf etwa 6,75 bar aus. Ob ein echtes Ventil das zeigt, ist nicht belegt.
 - **Nachleuchten der Teilchen** (0,5 s) ist eine Darstellungsentscheidung, kein Messwert. **Der Strom** in der Zeichnung ist die Luft in der Schnittebene; in Wirklichkeit strömt sie rundherum.
-- **Die Bezeichnung der Anschlüsse:** Das Festo-Datenblatt nennt „1, 2 und 3“, das Schaltzeichen im Katalog „1 – 1 – 2“; die Seite folgt dem Schaltzeichen, beide Eingänge tragen die 1. In Unterlagen von Festo Didactic
-  heißt der zweite Eingang 1/3.
+- **Die Bezeichnung der Anschlüsse:** Das Festo-Datenblatt nennt „1, 2 und 3“, das Schaltzeichen im Katalog „1 – 1 – 2“; die Seite folgt dem Schaltzeichen, beide Eingänge tragen die 1. In manchen Unterrichtsunterlagen
+  heißt der zweite Eingang 1/3 (aus den Quellen dieser Seite nicht belegt).
 - **Nicht gezeigt:** die Varianten mit Sperrmanschette (ZK-PK-3, ZK-2-R-M5, Plattenbauweise), ein Schaltungsbeispiel mit Zylinder und Tastern, die Zweihandsicherheitsschaltung als eigene Seite.
 
 **Vereinfachungen in der Zeichnung:** Alle Drehteile sind **durch die Mitte aufgeschnitten**; sobald ein Teil beim Zerlegen seinen Platz verlässt, wird es **ganz** gezeichnet. Die Steckverschraubungen

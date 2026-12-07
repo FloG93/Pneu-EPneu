@@ -14,7 +14,7 @@ export const LEGENDE = [
   { nr: "01", piece: "anschluss2", name: "Anschluss A oben mit Verschraubung und Schlauch",
     satz: "Der Ausgang A liegt oben in der Mitte: eine Steckverschraubung mit einem kurzen Schlauchstück, hier nach wenigen Millimetern abgeschnitten. Von hier geht die Luft weiter zum Verbraucher, zum Beispiel zum Steuerkolben eines Ventils. Das Gewinde G1/8 ist Katalogwert, die Verschraubung ist verkleinert nachgezeichnet (angenommen)." },
   { nr: "02", piece: "anschlussX", name: "Anschluss X links mit Verschraubung und Schlauch",
-    satz: "Der Eingang X sitzt am linken Ende der durchgehenden Bohrung; die Verschraubung steckt im Gewinde G1/8 des Blocks, daran die Signalleitung von einem Taster oder Ventil. Im Schaltzeichen tragen beide Eingänge die Ziffer 1, denn das Ventil ist links und rechts gleich gebaut." },
+    satz: "Der Eingang X sitzt am linken Ende der durchgehenden Bohrung; die Verschraubung steckt im Gewinde G1/8 des Blocks, daran die Signalleitung von einem Taster oder Ventil. Im Schaltzeichen des Katalogs tragen beide Eingänge die Ziffer 1; das Ventil ist links und rechts gleich gebaut." },
   { nr: "03", piece: "anschlussY", name: "Anschluss Y rechts mit Verschraubung und Schlauch",
     satz: "Der Eingang Y am rechten Ende ist das Spiegelbild von X, auch er hat das Gewinde G1/8. Welcher Eingang zuerst Druck bekommt, ist dem Ventil gleich; wichtig ist nur, welcher Druck der höhere ist und welcher zuletzt kommt." },
   { nr: "04", piece: "dichtungX", name: "Dichtring am Kopf X",
