@@ -191,9 +191,14 @@ export const RUBRIKEN = [
       {
         id: "zweidruckventil",
         name: "Zweidruckventil (UND)",
-        satz: "Zwei Eingänge, ein Ausgang: Luft kommt nur durch, wenn an beiden Eingängen Druck anliegt. Die Zweihandsicherung an jeder Presse.",
-        zustand: "geplant",
+        satz:
+          "Zwei Eingänge, ein Ausgang: Ein Hantelkolben mit einem Kopf an jedem Halsende wird vom höheren Druck auf den Sitz seines eigenen Eingangs gepresst und sperrt ihn; die Luft des niedrigeren Eingangs geht zum Ausgang, der also den kleineren Druck bekommt. "
+          + "Mit nur einem Signal bleibt der Ausgang drucklos: UND, wie bei der Zweihandschaltung oder einer Schutztür. "
+          + "Kräftiges Blau steht unter Druck, blasses ist drucklos, und das Schaltzeichen schaltet mit. Zwei Regler, Automatik durch die Wahrheitstabelle, Zeitlupe und Zerlegen.",
+        zustand: "fertig",
+        ordner: "Zweidruckventil",
         sinnbild: "Zweidruckventil, UND-Funktion",
+        marken: ["ZK-1/8-B", "G1/8", "UND-Funktion"],
       },
     ],
   },
