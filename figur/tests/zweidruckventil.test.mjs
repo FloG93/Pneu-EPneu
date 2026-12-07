@@ -57,19 +57,38 @@ test("nur X 6 bar: Kolben sperrt X, Y ist offen und drucklos, A bleibt 0 bar (nu
   const y = zustand(1, b(0), b(0), b(0));
   schritt(y, M, 0.008, { pX: b(6), pY: b(0) });
   assert.equal(y.s, 0);
+  // X is still open while its head closes: a puff reaches A (see the test of the leak below), then A
+  // vents through the open Y; after 0,5 s (92 time constants) nothing is left
   lauf(y, 0.5, b(6), b(0));
-  assert.equal(y.pA, AUSSEN);
+  nahe(y.pA, AUSSEN, 1e-6, "pA");
 });
 
-test("nur Y 6 bar: Kolben sperrt Y (s = 1) innerhalb 8 ms, X ist offen und drucklos, A bleibt 0 bar", () => {
+test("nur Y 6 bar: Kolben sperrt Y (s = 1) innerhalb 8 ms, X ist offen und drucklos, A endet bei 0 bar", () => {
   // 8 ms is the whole travel; 16 sub-steps of 0,5 ms, each 1/16 of the way (exact in binary)
   const z = neuerZustand();
   schritt(z, M, 0.008, { pX: b(0), pY: b(6) });
   assert.equal(z.s, 1);
   assert.equal(sperrSeite(z), "Y");
   lauf(z, 0.5, b(0), b(6));
-  assert.equal(z.pA, AUSSEN);
-  assert.equal(durchfluss(z, M).gesamt, 0);
+  nahe(z.pA, AUSSEN, 1e-6, "pA");
+  assert.equal(durchfluss(z, M).y, 0);
+  assert.ok(Math.abs(durchfluss(z, M).gesamt) < 1e-3, "kein Durchfluss mehr");
+});
+
+test("Aus der Ruhelage (Y offen) dauert es 8 ms, bis Y zu ist: A bekommt einen kurzen Stoß, der durch X wieder abfließt", () => {
+  // The first 0,5 ms: s = 1/16, Y still open by 15/16, drop 6 bar: dpA = 6 · 0,9375 · 0,5 ms / 5,45 ms = 0,5 bar.
+  // A therefore rises above 0,5 bar at once, but never above the 6 bar of the line. The page names this leak.
+  const z = neuerZustand();
+  schritt(z, M, 0.0005, { pX: b(0), pY: b(6) });
+  assert.ok(z.pA - AUSSEN > 0.45 && z.pA - AUSSEN < 0.52, `pA = ${z.pA - AUSSEN} bar nach 0,5 ms`);
+  let hoch = z.pA;
+  for (let i = 0; i < 200; i += 1) {
+    schritt(z, M, 0.0005, { pX: b(0), pY: b(6) });
+    hoch = Math.max(hoch, z.pA);
+  }
+  assert.ok(hoch - AUSSEN > 0.5 && hoch <= b(6), `Spitze ${hoch - AUSSEN} bar`);
+  assert.equal(z.s, 1);
+  nahe(z.pA, AUSSEN, 1e-3, "pA nach 100 ms");
 });
 
 test("beide 6 bar, X zuerst: Kolben bleibt an X, Y ist offen, A = pY = 6 bar (zuletzt kommt durch)", () => {
@@ -84,7 +103,7 @@ test("beide 6 bar, X zuerst: Kolben bleibt an X, Y ist offen, A = pY = 6 bar (zu
 });
 
 test("beide 6 bar, Y zuerst: Kolben bleibt an Y, X ist offen, A = pX = 6 bar", () => {
-  const z = lauf(neuerZustand(), 0.05, b(0), b(6));
+  const z = lauf(zustand(1, b(0), b(0), b(0)), 0.05, b(0), b(6));   // the piston already rests at Y
   assert.equal(z.s, 1);
   assert.equal(z.pA, AUSSEN);
   lauf(z, 1, b(6), b(6));
