@@ -1446,7 +1446,7 @@ function ventilAnzeige(v, masse, druckBar) {
 
 const ZK_1_8 = {
   qn: 550,               // l/min at bezugsDp, input fully open – Katalog (Festo 6680, normal nominal flow)
-  bezugsDp: 1,           // bar, pressure drop of the catalogue flow (6 → 5 bar) – Katalog
+  bezugsDp: 1,           // bar, pressure drop of the catalogue flow – Annahme (norm condition; the data sheet names the flow but not the drop)
   nennweite: 4.5,        // mm, seat bore in the neck – Katalog
   schaltdruck: 0.05,     // bar, the piston only changes seat above this pressure difference – Annahme (stiction, inertia)
   schaltzeit: 0.008,     // s, travel from one seat to the other – Annahme

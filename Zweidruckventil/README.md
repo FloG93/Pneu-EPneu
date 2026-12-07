@@ -93,7 +93,7 @@ nicht 6), die Regler, die Wahrheitstabelle, 390 px Breite und das Zerlegen. Alle
 
 ## Was die Figur nicht zeigt
 
-**Belegt** (Festo-Datenblatt 6680 und Katalog „Logikelement ZK“ 2024/08): Funktion **UND**, Anschlüsse **G⅛** an X, Y und A, Normalnenndurchfluss **550 l/min** (6 → 5 bar), Betriebsdruck
+**Belegt** (Festo-Datenblatt 6680 und Katalog „Logikelement ZK“ 2024/08): Funktion **UND**, Anschlüsse **G⅛** an X, Y und A, Normalnenndurchfluss **550 l/min** (normalisiert nach DIN 1343; der Druckabfall von 1 bar, mit dem das Modell rechnet, steht nicht im Datenblatt und ist angenommen), Betriebsdruck
 **1 bis 10 bar** (die Regler gehen bis 8 bar), Nennweite **4,5 mm**, Einbaulage beliebig, Gehäuse Aluminium-Knetlegierung eloxiert, Dichtungen NBR, **45 g**, −10 bis 60 °C; Außenmaße B 16, L1 40, H1 32,
 H2 8, H3 5, L2 24, Ø 4,5; das Schaltzeichen. Die **Bauform** (durchgehende Bohrung, Hals, Hantelkolben mit je einem Kopf und Dichtring auf der Innenseite, Ausgang oben, zwei Befestigungsbohrungen)
 nach dem **Bosch-Schnittmodell**: Das ist die Bauform dieses Bauteiltyps, **nicht** der Innenaufbau des Festo-Ventils (der steht in keinem Festo-Dokument).

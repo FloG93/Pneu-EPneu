@@ -45,7 +45,7 @@ Gelungen ist die Seite, wenn jemand nach vier Schaltungen (nur X, beide, nur Y, 
 | Größe | Wert | Herkunft |
 |---|---|---|
 | Anschlüsse | G1/8 (X, Y, A) | **belegt** Festo 6680 |
-| Normalnenndurchfluss | 550 l/min bei 6 → 5 bar (Δp = 1 bar) | **belegt** |
+| Normalnenndurchfluss | 550 l/min (normalisiert nach DIN 1343) | **belegt**; der Bezugsdruckabfall Δp = 1 bar steht nicht im Datenblatt 6680, **Annahme** |
 | Betriebsdruck | 1 … 10 bar (Regler 0 … 8 bar; das Modell läuft auch darunter) | **belegt** / Seite wählt 8 |
 | Nennweite | 4,5 mm (Sitzbohrung im Hals) | **belegt** |
 | Block | B 16, L1 40, H1 32, H2 8, H3 5, L2 24, D2 Ø4,5 | **belegt** Katalog S. 5 |

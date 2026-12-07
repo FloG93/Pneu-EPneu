@@ -9,3 +9,5 @@
 
 Das Festo-Datenblatt 6680 (ZK-1/8-B, UND-Glied) wurde mit `pdftotext` gelesen; die Werte stehen in der Spec.
 Wirkungsweise nach de.wikipedia „Zweidruckventil" und Festo Didactic (Kolben, höherer Druck sperrt den eigenen Eingang).
+
+Nachtrag: `datenblatt-6680.txt` ist der mit `pdftotext -layout` gewonnene Text des Festo-Datenblatts 6680 (ZK-1/8-B, Stand 08.10.26). Er belegt auch Dichtungswerkstoff NBR, Masse 45 g und Gehäusewerkstoff. Den Bezugsdruckabfall von 1 bar („6 → 5 bar“) nennt das Datenblatt nicht ausdrücklich; er ist wie bei den anderen Seiten der Sammlung die Normbedingung und steht in der Spec als Annahme.
