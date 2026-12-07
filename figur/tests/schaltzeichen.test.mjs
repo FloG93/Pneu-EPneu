@@ -8,6 +8,7 @@ import {
   wechselventilSymbol, WECHSEL_SYMBOL_CSS, WECHSEL_SYMBOL_LAUFZEIT,
   rueckschlagventilSymbol, RUECK_SYMBOL_CSS, RUECK_SYMBOL_LAUFZEIT,
   schnellentlueftungsSymbol, SCHNELL_SYMBOL_CSS, SCHNELL_SYMBOL_LAUFZEIT,
+  zweidruckventilSymbol, ZWEIDRUCK_SYMBOL_CSS, ZWEIDRUCK_SYMBOL_LAUFZEIT,
 } from "../schaltzeichen.mjs";
 
 test("5/2 hat zwei Felder mit je zwei Wegen", () => {
@@ -691,4 +692,137 @@ test("Das Schnellentlüftungs-Symbol ändert die anderen Symbole nicht: Ausgaben
   assert.equal(h(wechselventilSymbol().svg), "d3deb1c0faa09a0b6ec3df1717f695517530df0b0a8a157a3b4054151cc900ac");
   assert.equal(h(rueckschlagventilSymbol().svg), "8814ea2294a27e9a28ed6d55f748cf9d33d5b263533e6d528faf5d047879bb1f");
   assert.equal(h(WECHSEL_SYMBOL_CSS + WECHSEL_SYMBOL_LAUFZEIT + RUECK_SYMBOL_CSS + RUECK_SYMBOL_LAUFZEIT), "1e5c622fd0cc9ec44ba6b5a3e9ef39576cb130df824a473e428c0b52e5b1d52d");
+});
+
+// --- Zweidruckventil (ISO 1219-1) ------------------------------------------
+// Drawn after the Festo symbol of the logic element ZK-1/8-B (catalogue 2024/08, page 3): a rectangle, in it a bar with a short
+// wall at each end (the dumbbell piston), two short ticks at the top and at the bottom edge (the ends of the neck), both inputs
+// "1" left and right, output "2" on top. The heads stand outside the neck: the piston shuts the input on whose tick its head lies.
+
+const zdvTeile = (svg) => [...svg.matchAll(/data-teil="([a-z]+)"/g)].map((m) => m[1]);
+const zdvPfade = (svg, klasse) => [...svg.matchAll(new RegExp(`<path class="${klasse}" d="([^"]+)"`, "g"))].map((m) => [...m[1].matchAll(/M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)/g)].map((k) => k.slice(1).map(Number)));
+
+test("Zweidruckventil: Rechteck, Stange mit zwei Wänden, vier Striche am Rand, Ziffern 1, 1, 2", () => {
+  const { svg, breite, hoehe } = zweidruckventilSymbol();
+  assert.ok(!svg.includes("NaN"));
+  assert.match(svg, new RegExp(`viewBox="0 0 ${breite} ${hoehe}"`));
+  assert.match(svg, /role="img"/);
+  assert.match(svg, /aria-label="Schaltzeichen Zweidruckventil/);
+  assert.equal((svg.match(/<rect class="sz-rahmen"/g) || []).length, 1);
+  assert.equal((svg.match(/<path class="sz-stange"/g) || []).length, 1);
+  assert.equal((svg.match(/<path class="sz-kopf"/g) || []).length, 2);
+  const rahmen = svg.match(/<rect class="sz-rahmen" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/).map(Number);
+  // two ticks at the top edge, two at the bottom edge, each running inwards from its edge
+  const ticks = zdvPfade(svg, "sz-tick")[0];
+  assert.equal(ticks.length, 4);
+  assert.equal(ticks.filter((t) => t[1] === rahmen[2]).length, 2, "zwei Striche am oberen Rand");
+  assert.equal(ticks.filter((t) => t[1] === rahmen[2] + rahmen[4]).length, 2, "zwei Striche am unteren Rand");
+  for (const t of ticks) assert.equal(t[0], t[2], "senkrecht");
+  const xs = [...new Set(ticks.map((t) => t[0]))].sort((a, b) => a - b);
+  assert.equal(xs.length, 2, "oben und unten an denselben zwei Stellen");
+  // the output sits between the neck ends, in the middle of the rectangle
+  const mitte = rahmen[1] + rahmen[3] / 2;
+  assert.ok(Math.abs((xs[0] + xs[1]) / 2 - mitte) < 0.02, "der Hals liegt mittig");
+  const ausgang = zdvPfade(svg, "sz-leitung").flat().find((p) => p[0] === p[2] && p[3] === rahmen[2]);
+  assert.equal(ausgang[0], mitte, "der Abzweig 2 steht in der Mitte");
+  // the texts: 1 left and right outside, 2 above
+  const texte = [...svg.matchAll(/<text[^>]*x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => ({ x: +m[1], y: +m[2], t: m[3] }));
+  assert.deepEqual(texte.map((t) => t.t).sort(), ["1", "1", "2"]);
+  const einsen = texte.filter((t) => t.t === "1").sort((a, b) => a.x - b.x);
+  assert.ok(einsen[0].x < rahmen[1] && einsen[1].x > rahmen[1] + rahmen[3], "die Ziffern 1 stehen außerhalb links und rechts");
+  assert.ok(texte.find((t) => t.t === "2").y < rahmen[2], "die 2 steht über dem Rechteck");
+});
+
+test("Zweidruckventil: die Wände sitzen außerhalb der Halsenden; in der Ruhelage liegt die linke auf ihrem Strich", () => {
+  const { svg } = zweidruckventilSymbol({ feld: 90 });
+  const ticks = [...new Set(zdvPfade(svg, "sz-tick")[0].map((t) => t[0]))].sort((a, b) => a - b);
+  const koepfe = zdvPfade(svg, "sz-kopf").map((p) => p[0][0]).sort((a, b) => a - b);
+  assert.equal(koepfe[0], ticks[0], "Kopf X liegt auf dem linken Halsende (X zu)");
+  assert.ok(koepfe[1] > ticks[1], "Kopf Y steht rechts außerhalb des rechten Halsendes (Y offen)");
+  const weg = Number(svg.match(/data-kolbenweg="([\d.]+)"/)[1]);
+  assert.ok(Math.abs(koepfe[1] - weg - ticks[1]) < 0.02, "der Hub schiebt den rechten Kopf genau auf sein Halsende");
+  // at the other end of the travel the left head stands outside its tick, still inside the rectangle
+  const rahmen = svg.match(/<rect class="sz-rahmen" x="([\d.]+)"/).map(Number);
+  assert.ok(koepfe[0] - weg > rahmen[1], "der linke Kopf bleibt auch am anderen Ende im Rechteck");
+  // the head is shorter than the rectangle and does not reach the ticks
+  const kopf = zdvPfade(svg, "sz-kopf")[0][0];
+  const tick = zdvPfade(svg, "sz-tick")[0][0];
+  assert.ok(kopf[1] > tick[3] || kopf[3] < tick[1] || Math.abs(kopf[0] - tick[0]) > 0, "Köpfe und Striche berühren sich nicht");
+});
+
+test("Zweidruckventil: die Teile für die Laufzeit tragen data-teil", () => {
+  const { svg } = zweidruckventilSymbol();
+  const namen = zdvTeile(svg);
+  assert.equal(namen.filter((n) => n === "kolben").length, 1);
+  assert.equal(namen.filter((n) => n === "ausgang").length, 1);
+  assert.equal(namen.filter((n) => n === "x").length, 2, "Leitung und Kopf X");
+  assert.equal(namen.filter((n) => n === "y").length, 2, "Leitung und Kopf Y");
+  for (const nr of ["1", "2"]) assert.match(svg, new RegExp(`data-anschluss="${nr}"`));
+});
+
+test("Zweidruckventil: alle Koordinaten liegen in der viewBox, der Kolben auch am anderen Ende des Hubs", () => {
+  for (const feld of [60, 90]) {
+    const { svg, breite, hoehe } = zweidruckventilSymbol({ feld });
+    for (const m of svg.matchAll(/ d="([^"]+)"/g)) {
+      for (const p of m[1].matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)) {
+        assert.ok(+p[1] >= 0 && +p[1] <= breite && +p[2] >= 0 && +p[2] <= hoehe, `${feld}: ${p[0]}`);
+      }
+    }
+    const weg = Number(svg.match(/data-kolbenweg="([\d.]+)"/)[1]);
+    const koepfe = zdvPfade(svg, "sz-kopf").map((p) => p[0][0]);
+    assert.ok(Math.min(...koepfe) - weg >= 0, "der Kolben bleibt auch am anderen Ende im Bild");
+  }
+});
+
+// A tiny stand-in for the DOM: just what the runtime touches.
+function zweidruckDom(svg) {
+  const klassen = () => { const set = new Set(); return { set, add: (c) => set.add(c), remove: (c) => set.delete(c) }; };
+  const attrs = Object.fromEntries([...svg.match(/<svg[^>]*>/)[0].matchAll(/ (data-[a-z0-9-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const teile = zdvTeile(svg).map((t) => ({ t, attrs: {}, classList: klassen(),
+    getAttribute(n) { return n === "data-teil" ? t : this.attrs[n] ?? null; }, setAttribute(n, v) { this.attrs[n] = v; } }));
+  return { teile, getAttribute: (n) => attrs[n] ?? null, querySelectorAll: (s) => (s === "[data-teil]" ? teile : []) };
+}
+
+test("Zweidruckventil: Laufzeit schiebt den Kolben und färbt X, Y und Ausgang nach dem gegebenen Ton", () => {
+  const { svg } = zweidruckventilSymbol({ feld: 60 });
+  const el = zweidruckDom(svg);
+  const stellen = new Function(`${ZWEIDRUCK_SYMBOL_LAUFZEIT}; return zweidruckSymbolStellen;`)();
+  const weg = Number(svg.match(/data-kolbenweg="([\d.]+)"/)[1]);
+  const kolben = el.teile.find((x) => x.t === "kolben");
+  const ton = (t) => el.teile.filter((x) => x.t === t).map((x) => [...x.classList.set].join(" "));
+  stellen(el, { s: 0, x: "stark", y: "blass", ausgang: null });
+  assert.equal(kolben.attrs.transform, "translate(0 0)");
+  assert.deepEqual(ton("x"), ["stark", "stark"], "Leitung und Kopf X");
+  assert.deepEqual(ton("y"), ["blass", "blass"]);
+  assert.deepEqual(ton("ausgang"), [""]);
+  stellen(el, { s: 1, x: "blass", y: "stark", ausgang: "blass" });
+  assert.equal(kolben.attrs.transform, `translate(${-Math.round(weg * 100) / 100} 0)`);
+  assert.deepEqual(ton("x"), ["blass", "blass"]); assert.deepEqual(ton("y"), ["stark", "stark"]); assert.deepEqual(ton("ausgang"), ["blass"]);
+  stellen(el, { s: 0.5, x: "blass", y: "blass", ausgang: "blass" });
+  assert.equal(kolben.attrs.transform, `translate(${-Math.round(weg * 50) / 100} 0)`);
+  stellen(el, { s: 7, x: "stark" });                            // out of range is clamped, missing tones clear
+  assert.equal(kolben.attrs.transform, `translate(${-Math.round(weg * 100) / 100} 0)`);
+  assert.deepEqual(ton("y"), ["", ""]);
+  stellen(el, { s: Number.NaN });
+  assert.equal(kolben.attrs.transform, "translate(0 0)");
+});
+
+test("Zweidruckventil: Laufzeit und Stil ohne Backtick, Laufzeit gültig, Namen kollidieren nicht mit den anderen Laufzeiten", () => {
+  assert.ok(!ZWEIDRUCK_SYMBOL_LAUFZEIT.includes("`") && !ZWEIDRUCK_SYMBOL_CSS.includes("`"));
+  assert.doesNotThrow(() => new Function(ZWEIDRUCK_SYMBOL_LAUFZEIT));
+  assert.doesNotThrow(() => new Function(`${SYMBOL_LAUFZEIT}\n${DROSSEL_SYMBOL_LAUFZEIT}\n${WECHSEL_SYMBOL_LAUFZEIT}\n${RUECK_SYMBOL_LAUFZEIT}\n${SCHNELL_SYMBOL_LAUFZEIT}\n${ZWEIDRUCK_SYMBOL_LAUFZEIT}`));
+});
+
+test("Das Zweidruckventil-Symbol ändert die anderen Symbole nicht: Ausgaben byte-gleich", async () => {
+  const { createHash } = await import("node:crypto");
+  const h = (s) => createHash("sha256").update(s).digest("hex");
+  assert.equal(h(drosselRueckschlagSymbol().svg), "2accc274edc18de7d68066ec356a28231b165bfa10469b9c03f7ffa2df534274");
+  assert.equal(h(zylinderSymbol().svg), "ea6d02816f27cc00ff1ee42b9fe10a0548aecbd43bd35c74cafeb1beba322e56");
+  assert.equal(h(wechselventilSymbol().svg), "d3deb1c0faa09a0b6ec3df1717f695517530df0b0a8a157a3b4054151cc900ac");
+  assert.equal(h(rueckschlagventilSymbol().svg), "8814ea2294a27e9a28ed6d55f748cf9d33d5b263533e6d528faf5d047879bb1f");
+  assert.equal(h(wegeventilSymbol(VENTIL_5_2).svg), "637573278cf67f4292340f13587e8e0fe24f78856d65b684ff75bce11264285a");
+  assert.equal(h(wegeventilSymbol(VENTIL_3_2_NC).svg), "ff4923901b55559e44a706ecff2fde89f05d3940c72d290d00daf31e588608af");
+  assert.equal(h(WECHSEL_SYMBOL_CSS + WECHSEL_SYMBOL_LAUFZEIT + RUECK_SYMBOL_CSS + RUECK_SYMBOL_LAUFZEIT), "1e5c622fd0cc9ec44ba6b5a3e9ef39576cb130df824a473e428c0b52e5b1d52d");
+  assert.equal(h(schnellentlueftungsSymbol().svg), "b8ec46c7872e54451a1945ce014599a4ecd32072c2ab6dc18d56cd2fb2af130b");
+  assert.equal(h(SCHNELL_SYMBOL_CSS + SCHNELL_SYMBOL_LAUFZEIT), "ca5a55bd00af33f0a061c7908d485eaf8d09d53565f56b1868185a154004b542");
 });

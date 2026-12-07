@@ -662,3 +662,81 @@ function schnellSymbolStellen(svgEl, zustand) {
   }
 }
 `;
+
+/**
+ * The symbol of a dual pressure valve (AND element, ISO 1219-1), after the Festo catalogue (ZK-1/8-B): a rectangle with a bar
+ * between two short walls (the dumbbell piston: a head at each end), two short ticks at the top and at the bottom edge (the ends
+ * of the neck the heads seat on), both inputs "1" left and right, output "2" on top, in the middle. The heads stand OUTSIDE the
+ * neck, so a head on its tick shuts its own input and the other head, away from its tick, leaves that input open.
+ * Parts for the runtime: `data-teil` = "x" / "y" (the line of an input and the head on that side: the air at that input),
+ * "ausgang" (the branch of 2) and "kolben" (rod and both heads, slid by up to `data-kolbenweg` px to the left).
+ * At rest the piston sits on the left tick (input X shut, as the model's `s` = 0). `feld` is the height of the rectangle in px.
+ */
+export function zweidruckventilSymbol({ feld = 60 } = {}) {
+  const f = feld;
+  const q = (v) => Math.round(v * 100) / 100;      // every placed number is rounded once, so that the runtime redraws the same picture
+  const rand = 4, tH = f * 0.2;
+  const stummel = f * 0.28;                        // port stub length outside the rectangle
+  const x0 = rand + stummel, br = f * 2;           // rectangle: 2 : 1
+  const xR = x0 + br;
+  const yAnschluss = rand;                         // free end of the branch of 2
+  const yOben = yAnschluss + stummel, yUnten = yOben + f;
+  const ym = q(yOben + f / 2);
+  const xM = q(x0 + f);                            // middle of the rectangle: the branch of 2
+  const xSitzL = q(xM - f * 0.52), xSitzR = q(xM + f * 0.52);   // the neck ends (after the catalogue symbol)
+  const kopfLaenge = q(f * 1.4), weg = q(kopfLaenge - (xSitzR - xSitzL));   // head distance, travel from one tick to the other
+  const hKopf = f * 0.24, hTick = f * 0.2;         // half height of a head, length of a tick
+  const strich = `fill="none" stroke="currentColor" stroke-width="${STRICH}"`;
+  const linie = (xa, ya, xb, yb) => `M${zahl(xa)} ${zahl(ya)}L${zahl(xb)} ${zahl(yb)}`;
+
+  const ticks = `<path class="sz-tick" d="${linie(xSitzL, yOben, xSitzL, yOben + hTick)}${linie(xSitzR, yOben, xSitzR, yOben + hTick)}`
+    + `${linie(xSitzL, yUnten, xSitzL, yUnten - hTick)}${linie(xSitzR, yUnten, xSitzR, yUnten - hTick)}" ${strich}/>`;
+  const kopf = (x) => `<path class="sz-kopf" d="${linie(x, ym - hKopf, x, ym + hKopf)}" ${strich}/>`;
+  const kolben = `<g data-teil="kolben" transform="translate(0 0)"><path class="sz-stange" d="${linie(xSitzL, ym, xSitzL + kopfLaenge, ym)}" ${strich}/>`
+    + `<g data-teil="x" class="sz-teil">${kopf(xSitzL)}</g><g data-teil="y" class="sz-teil">${kopf(q(xSitzL + kopfLaenge))}</g></g>`;
+  const eingangX = `<g data-teil="x" class="sz-teil"><path class="sz-leitung" d="${linie(x0 - stummel, ym, x0, ym)}" ${strich}/></g>`;
+  const eingangY = `<g data-teil="y" class="sz-teil"><path class="sz-leitung" d="${linie(xR, ym, xR + stummel, ym)}" ${strich}/></g>`;
+  const ausgang = `<g data-teil="ausgang" class="sz-teil"><path class="sz-leitung" d="${linie(xM, yAnschluss, xM, yOben)}" ${strich}/></g>`;
+  const rahmen = `<rect class="sz-rahmen" x="${zahl(x0)}" y="${zahl(yOben)}" width="${zahl(br)}" height="${zahl(f)}" ${strich}/>`;
+  const text = (nr, x, y, anker) => `<g data-anschluss="${nr}"><text class="sz-text" x="${zahl(x)}" y="${zahl(y)}" text-anchor="${anker}" font-size="${zahl(tH)}" fill="currentColor">${nr}</text></g>`;
+  const ziffern = text(1, x0 - stummel / 2, ym - 3, "middle") + text(1, xR + stummel / 2, ym - 3, "middle") + text(2, xM - 4, yAnschluss + tH, "end");
+
+  const breite = Math.ceil(xR + stummel + rand);
+  const hoehe = Math.ceil(yUnten + rand);
+  const beschr = "Schaltzeichen Zweidruckventil (UND): in einem Rechteck ein Kolben aus einer Stange mit je einer Wand an den Enden, zwei kurze Striche oben und unten am Rand für die Enden des Halses, links und rechts je ein Eingang 1, oben in der Mitte der Ausgang 2";
+  const attr = `data-kolbenweg="${zahl(weg)}"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="sz-symbol" viewBox="0 0 ${breite} ${hoehe}" width="${breite}" height="${hoehe}" role="img" aria-label="${beschr}" ${attr} color="currentColor">`
+    + rahmen + ticks + eingangX + eingangY + ausgang + kolben + ziffern + "</svg>";
+  return { svg, breite, hoehe };
+}
+
+/** Styles for the dual pressure valve symbol; add to SYMBOL_CSS on the page. */
+export const ZWEIDRUCK_SYMBOL_CSS = `
+.sz-symbol .sz-teil { color: var(--sz-strich, currentColor); }
+.sz-symbol .sz-teil.stark { color: var(--sz-stark, #123f87); }
+.sz-symbol .sz-teil.blass { color: var(--sz-blass, #5a8cbf); }
+.sz-symbol [data-teil="kolben"] { color: var(--sz-strich, currentColor); }
+`;
+
+/**
+ * Runtime, inlined as a classic script. `zweidruckSymbolStellen(svgEl, { s, x, y, ausgang })` slides the piston: `s` 0 = head X
+ * on its tick (X shut), 1 = head Y on its tick (Y shut), as the model's `s`. The line and head of input X, those of input Y and
+ * the branch of 2 take the tone given: "stark", "blass", or nothing (null) for the ink colour.
+ */
+export const ZWEIDRUCK_SYMBOL_LAUFZEIT = String.raw`
+function zweidruckSymbolStellen(svgEl, zustand) {
+  var s = Number(zustand && zustand.s);
+  s = s > 1 ? 1 : s >= 0 ? s : 0;                 // also catches a value that is not a number
+  var schub = Math.round(s * (Number(svgEl.getAttribute("data-kolbenweg")) || 0) * 100) / 100;
+  var teile = svgEl.querySelectorAll("[data-teil]");
+  for (var i = 0; i < teile.length; i += 1) {
+    var t = teile[i];
+    var name = t.getAttribute("data-teil");
+    if (name === "kolben") { t.setAttribute("transform", "translate(" + (schub > 0 ? -schub : 0) + " 0)"); continue; }
+    t.classList.remove("stark");
+    t.classList.remove("blass");
+    var ton = zustand && zustand[name];
+    if (ton === "stark" || ton === "blass") t.classList.add(ton);
+  }
+}
+`;
