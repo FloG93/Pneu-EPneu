@@ -7,6 +7,7 @@ import {
   drosselRueckschlagSymbol, DROSSEL_SYMBOL_CSS, DROSSEL_SYMBOL_LAUFZEIT,
   wechselventilSymbol, WECHSEL_SYMBOL_CSS, WECHSEL_SYMBOL_LAUFZEIT,
   rueckschlagventilSymbol, RUECK_SYMBOL_CSS, RUECK_SYMBOL_LAUFZEIT,
+  schnellentlueftungsSymbol, SCHNELL_SYMBOL_CSS, SCHNELL_SYMBOL_LAUFZEIT,
 } from "../schaltzeichen.mjs";
 
 test("5/2 hat zwei Felder mit je zwei Wegen", () => {
@@ -548,4 +549,146 @@ test("Das Rückschlagventil-Symbol ändert die anderen Symbole nicht: Ausgaben b
   assert.equal(h(wegeventilSymbol(VENTIL_5_2).svg), "637573278cf67f4292340f13587e8e0fe24f78856d65b684ff75bce11264285a");
   assert.equal(h(wegeventilSymbol(VENTIL_3_2_NC).svg), "ff4923901b55559e44a706ecff2fde89f05d3940c72d290d00daf31e588608af");
   assert.equal(h(wegeventilSymbol(VENTIL_3_2_NO).svg), "71676cac767375e535260c7131341e57834498535cce9450a6496f6f8a565355");
+});
+
+// --- Schnellentlüftungsventil (Festo SEU, Schaltzeichen nach dem Katalog) ----------------------------------------
+// A rectangle 2 : 1; port 1 enters on the left, an open V seat on the line, a dot in the middle with the branch up to port 2;
+// right of the dot a ball in a V seat whose apex points to 3, the line out of the rectangle to the silencer (a rectangle with a
+// tooth pattern and an open triangle), a dashed pilot line from the branch of 2 to the right way.
+
+test("Schnellentlüftung: Rechteck 2 : 1, offener Sitz links, Kugel im Sitz rechts, Knoten, gestrichelte Steuerleitung, Schalldämpfer", () => {
+  const { svg, breite, hoehe } = schnellentlueftungsSymbol();
+  assert.ok(!svg.includes("NaN"));
+  assert.match(svg, new RegExp(`viewBox="0 0 ${breite} ${hoehe}"`));
+  assert.match(svg, /role="img"/);
+  assert.match(svg, /aria-label="Schaltzeichen Schnellentlüftungsventil/);
+  const rahmen = svg.match(/<rect class="sz-rahmen" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/).slice(1).map(Number);
+  assert.equal(rahmen[2], 2 * rahmen[3], "2 : 1");
+  assert.equal((svg.match(/<circle class="sz-kugel"/g) || []).length, 1);
+  assert.equal((svg.match(/<circle class="sz-knoten"/g) || []).length, 1);
+  const sitze = [...svg.matchAll(/<path class="sz-sitz" d="M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)"/g)].map((m) => m.slice(1).map(Number));
+  assert.equal(sitze.length, 2);
+  const [links, rechts] = sitze.sort((a, b) => a[2] - b[2]);
+  assert.ok(links[0] > links[2] && links[4] > links[2], "links: Spitze links, Schenkel nach rechts");
+  assert.ok(rechts[0] < rechts[2] && rechts[4] < rechts[2], "rechts: Spitze rechts, Schenkel nach links (zum Ball)");
+  assert.equal(rechts[3], rechts[1] + (rechts[5] - rechts[1]) / 2, "Spitze auf der Mitte der Schenkel");
+  const kugel = svg.match(/<circle class="sz-kugel" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/).slice(1).map(Number);
+  assert.ok(Math.abs(kugel[0] + kugel[2] * Math.SQRT2 - rechts[2]) < 0.02, "Ruhelage: die Schenkel berühren die Kugel (Spitze = Mitte + r·√2)");
+  assert.equal(kugel[1], rechts[3]);
+  assert.ok(kugel[0] > rahmen[0] + rahmen[2] / 2, "die Kugel liegt rechts vom Knoten");
+  assert.match(svg, /<path class="sz-steuer"[^>]*stroke-dasharray="[\d. ]+"/);
+  assert.match(svg, /class="sz-schalldaempfer"/);
+  assert.equal((svg.match(/<path class="sz-dreieck"/g) || []).length, 1);
+  const sd = svg.match(/<rect class="sz-schalldaempfer" x="([\d.]+)"/)[1];
+  assert.ok(Number(sd) > rahmen[0] + rahmen[2], "der Schalldämpfer steht außerhalb des Rechtecks");
+});
+
+test("Schnellentlüftung: die Texte 1, 2 und 3; 1 links, 2 über dem Rechteck, 3 rechts davon", () => {
+  const { svg } = schnellentlueftungsSymbol({ feld: 90 });
+  const texte = [...svg.matchAll(/<text[^>]*x="([\d.]+)" y="([\d.]+)"[^>]*>([^<]*)<\/text>/g)].map((m) => ({ x: +m[1], y: +m[2], t: m[3] }));
+  assert.deepEqual(texte.map((t) => t.t).sort(), ["1", "2", "3"]);
+  const r = svg.match(/<rect class="sz-rahmen" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"/).slice(1).map(Number);
+  const t = (n) => texte.find((x) => x.t === n);
+  assert.ok(t("1").x < r[0], "1 links vom Rechteck");
+  assert.ok(t("2").y < r[1] && t("2").x > r[0] && t("2").x < r[0] + r[2], "2 über dem Rechteck");
+  assert.ok(t("3").x > r[0] + r[2], "3 rechts vom Rechteck");
+  for (const nr of ["1", "2", "3"]) assert.match(svg, new RegExp(`data-anschluss="${nr}"`));
+});
+
+test("Schnellentlüftung: die vier Teile für die Laufzeit tragen data-teil (eingang, ausgang, abluft, kugel), der Schalldämpfer gehört zur Abluft", () => {
+  const { svg } = schnellentlueftungsSymbol();
+  for (const t of ["eingang", "ausgang", "abluft", "kugel"]) assert.equal((svg.match(new RegExp(`data-teil="${t}"`, "g")) || []).length, 1, t);
+  const abluft = svg.slice(svg.indexOf('data-teil="abluft"'));
+  assert.match(abluft.slice(0, abluft.indexOf("</g>")), /sz-schalldaempfer/);
+  assert.match(svg.slice(svg.indexOf('data-teil="eingang"'), svg.indexOf('data-teil="ausgang"')), /data-mitte="links"/);
+  const ausgang = svg.slice(svg.indexOf('data-teil="ausgang"'), svg.indexOf('data-teil="abluft"'));
+  assert.match(ausgang, /data-mitte="rechts"/);
+  assert.match(ausgang, /data-mitte="kugel"/);
+  assert.match(ausgang, /sz-knoten/);
+});
+
+test("Schnellentlüftung: alle Koordinaten liegen in der viewBox, auch bei abgehobener Kugel", () => {
+  for (const feld of [60, 90]) {
+    const { svg, breite, hoehe } = schnellentlueftungsSymbol({ feld });
+    for (const m of svg.matchAll(/ d="([^"]+)"/g)) {
+      for (const p of m[1].matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)) {
+        assert.ok(+p[1] >= 0 && +p[1] <= breite && +p[2] >= 0 && +p[2] <= hoehe, `${feld}: ${p[0]}`);
+      }
+    }
+    const k = svg.match(/<circle class="sz-kugel" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/).slice(1).map(Number);
+    const weg = Number(svg.match(/data-kugelweg="([\d.]+)"/)[1]);
+    const knoten = Number(svg.match(/<circle class="sz-knoten" cx="([\d.]+)"/)[1]);
+    assert.ok(k[0] - weg - k[2] > knoten + 0.05 * feld, "auch abgehoben bleibt ein Stück Leitung zwischen Knoten und Kugel");
+  }
+});
+
+function schnellDom(svg) {
+  const klassen = () => { const set = new Set(); return { set, add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) }; };
+  const attrs = Object.fromEntries([...svg.match(/<svg[^>]*>/)[0].matchAll(/ (data-[a-z0-9-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const teile = ["kugel", "eingang", "ausgang", "abluft"].map((t) => ({ t, attrs: {}, classList: klassen(),
+    getAttribute(n) { return n === "data-teil" ? t : this.attrs[n] ?? null; }, setAttribute(n, v) { this.attrs[n] = v; } }));
+  const mitten = ["links", "rechts", "kugel"].map((m) => ({ m, attrs: {}, getAttribute(n) { return n === "data-mitte" ? m : this.attrs[n] ?? null; }, setAttribute(n, v) { this.attrs[n] = v; } }));
+  return {
+    teile, mitten,
+    getAttribute: (n) => attrs[n] ?? null,
+    querySelectorAll: (s) => (s === "[data-teil]" ? teile : s === "[data-mitte]" ? mitten : []),
+  };
+}
+
+test("Schnellentlüftung: Laufzeit hebt die Kugel nur nach unten (s < 0), öffnet den Weg links nur oben (s > 0) und färbt die Teile", () => {
+  const { svg } = schnellentlueftungsSymbol({ feld: 60 });
+  const el = schnellDom(svg);
+  const stellen = new Function(`${SCHNELL_SYMBOL_LAUFZEIT}; return schnellSymbolStellen;`)();
+  const weg = Number(svg.match(/data-kugelweg="([\d.]+)"/)[1]);
+  const kugel = el.teile[0];
+  const ton = (t) => [...el.teile.find((x) => x.t === t).classList.set].join(" ");
+  const stueck = (m) => el.mitten.find((x) => x.m === m).attrs.d;
+  const streckeOk = (d) => /^M[\d.]+ [\d.]+L[\d.]+ [\d.]+$/.test(d);
+  // Belüften: cuff up, the nozzle shut, the left way open
+  stellen(el, { s: 1, eingang: "stark", ausgang: "stark", abluft: null });
+  assert.match(kugel.attrs.transform, /translate\(0 0\)/);
+  assert.ok(streckeOk(stueck("links")), "Weg 1 → 2 offen: Leitungsstück vom Sitz zum Knoten");
+  assert.equal(stueck("rechts"), "", "Düse zu: kein Stück zwischen Kugel und Sitzspitze");
+  assert.equal(ton("eingang"), "stark"); assert.equal(ton("abluft"), "");
+  // Entlüften: cuff down, the ball lifts off the seat of 3, the left way is shut
+  stellen(el, { s: -1, eingang: null, ausgang: "stark", abluft: "blass" });
+  assert.equal(kugel.attrs.transform, `translate(${-Math.round(weg * 100) / 100} 0)`);
+  assert.equal(stueck("links"), "", "Weg 1 → 2 zu: die Lücke wie im Normsymbol");
+  assert.ok(streckeOk(stueck("rechts")), "Düse offen: das Stück zwischen Kugel und Sitzspitze erscheint");
+  assert.equal(ton("eingang"), ""); assert.equal(ton("abluft"), "blass");
+  // the piece between dot and ball follows the ball and never has a negative length
+  const kugelStueck = stueck("kugel").match(/^M([\d.]+) ([\d.]+)L([\d.]+) /);
+  assert.ok(Number(kugelStueck[3]) > Number(kugelStueck[1]));
+  // Mitte: both ways shut
+  stellen(el, { s: 0 });
+  assert.match(kugel.attrs.transform, /translate\(0 0\)/);
+  assert.equal(stueck("links"), ""); assert.equal(stueck("rechts"), "");
+  assert.equal(ton("ausgang"), "");
+  // halfway down: the ball has moved half the way
+  stellen(el, { s: -0.5 });
+  assert.equal(kugel.attrs.transform, `translate(${-Math.round(weg * 50) / 100} 0)`);
+  // out of range is clamped, not a number counts as the middle
+  stellen(el, { s: -7 });
+  assert.equal(kugel.attrs.transform, `translate(${-Math.round(weg * 100) / 100} 0)`);
+  stellen(el, { s: 7 });
+  assert.match(kugel.attrs.transform, /translate\(0 0\)/);
+  stellen(el, { s: Number.NaN });
+  assert.match(kugel.attrs.transform, /translate\(0 0\)/);
+  assert.equal(stueck("links"), "");
+});
+
+test("Schnellentlüftung: Laufzeit und Stil ohne Backtick, Laufzeit gültig, Namen kollidieren nicht mit den anderen Laufzeiten", () => {
+  assert.ok(!SCHNELL_SYMBOL_LAUFZEIT.includes("`") && !SCHNELL_SYMBOL_CSS.includes("`"));
+  assert.doesNotThrow(() => new Function(SCHNELL_SYMBOL_LAUFZEIT));
+  assert.doesNotThrow(() => new Function(`${SYMBOL_LAUFZEIT}\n${DROSSEL_SYMBOL_LAUFZEIT}\n${WECHSEL_SYMBOL_LAUFZEIT}\n${RUECK_SYMBOL_LAUFZEIT}\n${SCHNELL_SYMBOL_LAUFZEIT}`));
+});
+
+test("Das Schnellentlüftungs-Symbol ändert die anderen Symbole nicht: Ausgaben byte-gleich", async () => {
+  const { createHash } = await import("node:crypto");
+  const h = (s) => createHash("sha256").update(s).digest("hex");
+  assert.equal(h(drosselRueckschlagSymbol().svg), "2accc274edc18de7d68066ec356a28231b165bfa10469b9c03f7ffa2df534274");
+  assert.equal(h(zylinderSymbol().svg), "ea6d02816f27cc00ff1ee42b9fe10a0548aecbd43bd35c74cafeb1beba322e56");
+  assert.equal(h(wechselventilSymbol().svg), "d3deb1c0faa09a0b6ec3df1717f695517530df0b0a8a157a3b4054151cc900ac");
+  assert.equal(h(rueckschlagventilSymbol().svg), "8814ea2294a27e9a28ed6d55f748cf9d33d5b263533e6d528faf5d047879bb1f");
+  assert.equal(h(WECHSEL_SYMBOL_CSS + WECHSEL_SYMBOL_LAUFZEIT + RUECK_SYMBOL_CSS + RUECK_SYMBOL_LAUFZEIT), "1e5c622fd0cc9ec44ba6b5a3e9ef39576cb130df824a473e428c0b52e5b1d52d");
 });
