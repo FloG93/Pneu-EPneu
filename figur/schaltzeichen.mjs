@@ -545,3 +545,120 @@ function rueckSymbolStellen(svgEl, zustand) {
   if (feder) feder.setAttribute("d", rueckFederPfad(Math.round((cx + r) * 100) / 100, num("data-anschlag"), ym, num("data-feder-amp"), num("data-feder-n")));
 }
 `;
+
+/**
+ * The symbol of a quick exhaust valve (ISO 1219-1, drawn after the Festo catalogue SE/SEU): a rectangle 2 : 1; port 1 enters on
+ * the left, on the line an open V seat (apex to 1, free flow towards 2), a dot in the middle with the branch up to port 2; right
+ * of the dot a ball in a V seat whose apex points to 3 (the way 2 to 3, shut while the ball sits in it), the line out of the
+ * rectangle to the silencer (a rectangle with a tooth pattern and an open triangle). A dashed pilot line leads from the branch
+ * of 2 to the way on the right: the pressure at 2 is what lifts the ball. Parts for the runtime: `data-teil` = "eingang" (the
+ * line of port 1 and, while the way 1 to 2 is open, the piece from the seat to the dot), "ausgang" (branch, dot, pilot line, the
+ * piece between dot and ball and, while the ball is lifted, the piece between ball and seat apex: everything at the pressure of 2),
+ * "abluft" (line to the silencer, silencer and triangle) and "kugel" (the ball, lifted by up to `data-kugelweg` px to the left).
+ * At rest (cuff in the middle) the ball sits in its seat and the way on the left shows its gap. `feld` is the height of the
+ * rectangle in px.
+ */
+export function schnellentlueftungsSymbol({ feld = 60 } = {}) {
+  const f = feld;
+  const q = (v) => Math.round(v * 100) / 100;      // every placed number is rounded once, so that the runtime redraws the same picture
+  const rand = 4, tH = f * 0.2;
+  const stummel = f * 0.28;                        // port stub length outside the rectangle
+  const x0 = rand + stummel, br = f * 2;           // rectangle: 2 : 1
+  const xR = x0 + br;                              // right edge of the rectangle
+  const yAnschluss = rand;                         // free end of the branch of 2
+  const yOben = yAnschluss + f * 0.5, yMitte = yOben + f / 2, yUnten = yOben + f;
+  const xM = q(x0 + f);                            // the dot
+  const d = f * 0.235;                             // arm of a seat (45°)
+  const apexL = q(x0 + f * 0.31), apexR = q(x0 + br - f * 0.31);
+  const r = q(f * 0.16);                           // ball
+  const kx0 = q(apexR - r * Math.SQRT2);           // ball centre in its seat: the arms touch it
+  const weg = q(f * 0.2);                          // lift of the ball in the picture
+  const ym = q(yMitte);
+  const strich = `fill="none" stroke="currentColor" stroke-width="${STRICH}"`;
+  const waag = (xa, xb) => `M${zahl(xa)} ${zahl(ym)}L${zahl(xb)} ${zahl(ym)}`;
+  const sitzLinks = `<path class="sz-sitz" d="M${zahl(apexL + d)} ${zahl(ym - d)}L${zahl(apexL)} ${zahl(ym)}L${zahl(apexL + d)} ${zahl(ym + d)}" ${strich} stroke-linejoin="miter"/>`;
+  const sitzRechts = `<path class="sz-sitz" d="M${zahl(apexR - d)} ${zahl(ym - d)}L${zahl(apexR)} ${zahl(ym)}L${zahl(apexR - d)} ${zahl(ym + d)}" ${strich} stroke-linejoin="miter"/>`;
+
+  // the pilot line: from the branch of 2 up at 45°, over the rectangle, down at its right edge, back to the edge
+  const yp0 = yOben - f * 0.06, yTop = rand + f * 0.1, xp = xM + (yp0 - yTop), xPR = xR + f * 0.1, yEnde = yOben + f * 0.16;
+  const steuer = `<path class="sz-steuer" d="M${zahl(xM)} ${zahl(yp0)}L${zahl(xp)} ${zahl(yTop)}L${zahl(xPR)} ${zahl(yTop)}L${zahl(xPR)} ${zahl(yEnde)}L${zahl(xR)} ${zahl(yEnde)}"`
+    + ` fill="none" stroke="currentColor" stroke-width="${STRICH}" stroke-dasharray="${zahl(f * 0.07)} ${zahl(f * 0.05)}"/>`;
+
+  // the silencer: a rectangle with a tooth pattern and an open triangle
+  const xS = xR + stummel, sw = f * 0.95, sh = f * 0.4, sTop = ym - sh / 2, sBot = ym + sh / 2, xT = xS + sw;
+  const zahn = (x, von, bis) => `M${zahl(x)} ${zahl(von)}L${zahl(x)} ${zahl(bis)}`;
+  const zaehne = zahn(xS + sw * 0.25, sTop, sTop + sh * 0.6) + zahn(xS + sw * 0.5, sBot, sBot - sh * 0.6) + zahn(xS + sw * 0.75, sTop, sTop + sh * 0.6);
+  const daempfer = `<rect class="sz-schalldaempfer" x="${zahl(xS)}" y="${zahl(sTop)}" width="${zahl(sw)}" height="${zahl(sh)}" ${strich}/>`
+    + `<path class="sz-zaehne" d="${zaehne}" ${strich}/>`
+    + `<path class="sz-dreieck" d="M${zahl(xT)} ${zahl(ym - f * 0.15)}L${zahl(xT + f * 0.2)} ${zahl(ym)}L${zahl(xT)} ${zahl(ym + f * 0.15)}Z" ${strich} stroke-linejoin="miter"/>`;
+
+  const eingang = `<g data-teil="eingang" class="sz-teil"><path class="sz-leitung" d="${waag(x0 - stummel, apexL)}" ${strich}/>`
+    + `<path class="sz-leitung" data-mitte="links" d="" ${strich}/></g>`;
+  const ausgang = `<g data-teil="ausgang" class="sz-teil">`
+    + `<path class="sz-leitung" d="M${zahl(xM)} ${zahl(yAnschluss)}L${zahl(xM)} ${zahl(ym)}" ${strich}/>`
+    + `<path class="sz-leitung" data-mitte="kugel" d="${waag(xM, q(kx0 - r))}" ${strich}/>`
+    + `<path class="sz-leitung" data-mitte="rechts" d="" ${strich}/>`
+    + steuer
+    + `<circle class="sz-knoten" cx="${zahl(xM)}" cy="${zahl(ym)}" r="${zahl(f * 0.055)}" fill="currentColor" stroke="none"/></g>`;
+  const abluft = `<g data-teil="abluft" class="sz-teil"><path class="sz-leitung" d="${waag(apexR, xS)}" ${strich}/>${daempfer}</g>`;
+  const kugel = `<g data-teil="kugel" transform="translate(0 0)"><circle class="sz-kugel" cx="${zahl(kx0)}" cy="${zahl(ym)}" r="${zahl(r)}" ${strich}/></g>`;
+  const rahmen = `<rect class="sz-rahmen" x="${zahl(x0)}" y="${zahl(yOben)}" width="${zahl(br)}" height="${zahl(f)}" ${strich}/>`;
+  const text = (nr, x, y, anker) => `<g data-anschluss="${nr}"><text class="sz-text" x="${zahl(x)}" y="${zahl(y)}" text-anchor="${anker}" font-size="${zahl(tH)}" fill="currentColor">${nr}</text></g>`;
+  const ziffern = text(1, x0 - stummel / 2, ym - 3, "middle") + text(2, xM - 4, yAnschluss + tH, "end") + text(3, xR + stummel / 2, ym - 3, "middle");
+
+  const breite = Math.ceil(xT + f * 0.2 + rand);
+  const hoehe = Math.ceil(yUnten + rand);
+  const beschr = "Schaltzeichen Schnellentlüftungsventil: in einem Rechteck eine Leitung von Anschluss 1 links über einen offenen Sitz zu einem Knoten, von dort oben der Anschluss 2 und rechts eine Kugel in einem Sitz, dahinter der Anschluss 3 mit Schalldaempfer; eine gestrichelte Steuerleitung führt von 2 zum Weg nach 3";
+  const attr = `data-kugelweg="${zahl(weg)}" data-kugel-x0="${zahl(kx0)}" data-kugel-r="${zahl(r)}" data-apex-l="${zahl(apexL)}" data-apex-r="${zahl(apexR)}" data-xm="${zahl(xM)}" data-ym="${zahl(ym)}" data-luecke="${zahl(f * 0.08)}"`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="sz-symbol" viewBox="0 0 ${breite} ${hoehe}" width="${breite}" height="${hoehe}" role="img" aria-label="${beschr}" ${attr} color="currentColor">`
+    + rahmen + sitzLinks + sitzRechts + eingang + ausgang + abluft + kugel + ziffern + "</svg>";
+  return { svg, breite, hoehe };
+}
+
+/** Styles for the quick exhaust valve symbol; add to SYMBOL_CSS on the page. */
+export const SCHNELL_SYMBOL_CSS = `
+.sz-symbol .sz-teil { color: var(--sz-strich, currentColor); }
+.sz-symbol .sz-teil.stark { color: var(--sz-stark, #123f87); }
+.sz-symbol .sz-teil.blass { color: var(--sz-blass, #5a8cbf); }
+.sz-symbol [data-teil="kugel"] { color: var(--sz-strich, currentColor); }
+`;
+
+/**
+ * Runtime, inlined as a classic script. `schnellSymbolStellen(svgEl, { s, eingang, ausgang, abluft })` lifts the ball off the seat
+ * of 3: `s` is the model's cuff position, -1 = down (the ball is lifted by the full `data-kugelweg`, the way 2 to 3 is open),
+ * 0 and above = the ball sits in the seat. The way on the left (piece between seat and dot) exists only while `s` is above 0,02
+ * (the cuff is up: 1 to 2 open), the piece between ball and seat apex only while the ball is away from the apex, so a shut way
+ * shows its gap as in the standard symbol. The line of port 1, the group of 2 and the way to the silencer take the tone given:
+ * "stark", "blass", or nothing (null) for the ink colour.
+ */
+export const SCHNELL_SYMBOL_LAUFZEIT = String.raw`
+function schnellSymbolStellen(svgEl, zustand) {
+  var num = function (n) { return Number(svgEl.getAttribute(n)) || 0; };
+  var rd = function (v) { return Math.round(v * 100) / 100; };
+  var s = Number(zustand && zustand.s);
+  s = s > 1 ? 1 : s < -1 ? -1 : s === s ? s : 0;   // also catches a value that is not a number
+  var schub = rd((s < 0 ? -s : 0) * num("data-kugelweg"));
+  var teile = svgEl.querySelectorAll("[data-teil]");
+  for (var i = 0; i < teile.length; i += 1) {
+    var t = teile[i];
+    var name = t.getAttribute("data-teil");
+    if (name === "kugel") { t.setAttribute("transform", "translate(" + (schub > 0 ? -schub : 0) + " 0)"); continue; }
+    t.classList.remove("stark");
+    t.classList.remove("blass");
+    var ton = zustand && zustand[name];
+    if (ton === "stark" || ton === "blass") t.classList.add(ton);
+  }
+  var cx = num("data-kugel-x0") - schub, r = num("data-kugel-r"), ym = num("data-ym"), xm = num("data-xm");
+  var apexL = num("data-apex-l"), apexR = num("data-apex-r"), luecke = num("data-luecke");
+  var strecke = function (von, bis) { return "M" + rd(von) + " " + ym + "L" + rd(bis) + " " + ym; };
+  var stuecke = svgEl.querySelectorAll("[data-mitte]");
+  for (var j = 0; j < stuecke.length; j += 1) {
+    var art = stuecke[j].getAttribute("data-mitte");
+    var d = "";
+    if (art === "links") d = s > 0.02 ? strecke(apexL, xm) : "";
+    else if (art === "rechts") d = apexR - (cx + r) > luecke ? strecke(cx + r, apexR) : "";
+    else d = strecke(xm, cx - r);
+    stuecke[j].setAttribute("d", d);
+  }
+}
+`;
