@@ -48,7 +48,8 @@ const DUESE = [[5, 22.5], [7, 22.5], [7, 27], [12, 32], [12.9, 32], [12.9, 33.6]
 const DAEMPFER = [[0, 29], [5, 29], [14.5, 38.5], [14.5, 40.5], [12.5, 40.5], [0, 32]];                                          // (r, z) of the silencer's half
 const RING = { z: [40.5, 42], r: [12.5, 14.5] };                                                                                  // the retaining ring
 const ORING = { z: 32.8, r: 13.7, rSchnur: 0.8 };                                                                                 // in the corner of shoulder, nozzle's foot and rim
-const MANSCHETTE = { z: [13.5, 21], r: [8, 11.5] };                                                                               // at rest in the middle: 1,5 above the seat
+const MANSCHETTE = { z: [13.5, 21], r: [8, 10.8] };                                                                               // at rest in the middle: 1,5 above the seat
+const LIPPE = { hoch: 2.4, innen: 9.6, spitze: 11.5, spitzeInnen: 10.7 };                                                         // the flared lip at the rim (drawn larger than it is)
 const { rSchlauch: R_SCHLAUCH, rSchlauchInnen: R_SCHLAUCH_INNEN, schlauchLaenge: SCHLAUCH_LAENGE } = G14;
 const VERSCHRAUBUNG = G14.masse;
 
@@ -226,13 +227,16 @@ function oring() {
   tubePieces(punkte, O.rSchnur, P, { maxLength: 14 }).forEach((teil, i) => put(teil.mid, `<g class="gummi">${tubeSvg(teil, { tone: "lo" })}</g>`, [A.tube(teil.points, teil.radii)], { name: `oring.schnur:${i}` }));
   ST.schnittLage("oring.schnur:0", schnitt);
 }
-/** The cuff: a disc of rubber with flared lips; it moves with the model (data-hub) and lies at rest in the middle. */
+/** The cuff: a disc of rubber with flared lips at the rim; it moves with the model (data-hub) and lies at rest in the middle. */
 function manschette() {
   gruppe("manschette");
   const { z: [z0, z1], r: [r0, r1] } = MANSCHETTE;
-  const poly = [[XA - r0, 0, z0], [XA + r0, 0, z0], [XA + r1, 0, z1], [XA - r1, 0, z1]];
+  const { hoch, innen, spitze, spitzeInnen } = LIPPE;
+  // one outline for plate and lips, so that no seam shows between them: up the right flank, out along the lip, across the plate, the left lip
+  const profil = [[r0, z0], [r1, z1], [spitze, z1 + hoch], [spitzeInnen, z1 + hoch], [innen, z1]];
+  const poly = [...profil.map(([r, z]) => [XA + r, 0, z]), ...profil.slice().reverse().map(([r, z]) => [XA - r, 0, z])];
   put([XA, 0, (z0 + z1) / 2], zweiLagen([`<path class="iso-shade" data-shade="0" style="${RUBBER_SCHNITT}" d="${ring3(poly)}"/>`, L(ring3(poly), { tone: "hi" })].join(""),
-  `<g class="gummi">${SV(G.solidOf([[z0, r0], [z1, r1]], FZ, P), { tone: "lo" })}</g>`), [
+  `<g class="gummi">${SV(G.solidOf([[z0, r0], [z1, r1]], FZ, P), { tone: "lo" })}${SV(G.lathe(meridian([[innen, z1], [r1, z1], [spitze, z1 + hoch], [spitzeInnen, z1 + hoch]]), FZ, P, { fill: "facets" }), { tone: "lo" })}</g>`), [
     rec(A.solid(FZ, [[z0, r0], [z1, r1]], { name: "manschette.kern", ground: true })),   // held by the pressure, never touching in the middle: counted as held
   ], { name: "manschette.kern", hub: true });
 }
