@@ -8,103 +8,141 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LEGENDE } from "./tools/legende-schnellentlueftungsventil.mjs";
-import { OS_1_4 as M, durchfluss, absolut, anzeige, anzeigeZeilen, neuerZustand } from "../../figur/schnellentlueftungsventil.mjs";
+import { SEU_1_4 as M, durchfluss, absolut, anzeige, anzeigeZeilen, neuerZustand } from "../../figur/schnellentlueftungsventil.mjs";
 
 const HIER = dirname(fileURLToPath(import.meta.url));
 const WURZEL = join(HIER, "..", "..");
 const SEITE = join(WURZEL, "Schnellentlueftungsventil", "index.html");
 const BAU = join(WURZEL, "Schnellentlueftungsventil", "tests", "tools", "build-schnellentlueftungsventil.mjs");
 
-// TODO(schnellentlueftungsventil): die Erwartungen dieses Tests (Legende, Zahlen, Texte) gelten noch der Bezugsseite; durch die des Bauteils ersetzen
 execFileSync(process.execPath, [BAU], { cwd: WURZEL });
 const html = readFileSync(SEITE, "utf8");
+const komma = (x) => String(x).replace(".", ",");
 
-test("TODO(schnellentlueftungsventil): Die Seite enthält keine NaN", () => {
+test("Die Seite enthält keine NaN", () => {
   assert.ok(!html.includes("NaN"), "irgendwo steht NaN in einem Pfad");
 });
 
-test("TODO(schnellentlueftungsventil): Die Seite steht auf Deutsch und trägt ihr Symbol", () => {
+test("Die Seite steht auf Deutsch und trägt ihr Symbol", () => {
   assert.match(html, /<html lang="de">/);
   assert.match(html, /rel="icon"[^>]*favicon\.svg/);
   assert.ok(existsSync(join(WURZEL, "Schnellentlueftungsventil", "favicon.svg")));
 });
 
-test("TODO(schnellentlueftungsventil): Alle Bedienelemente sind da", () => {
-  for (const id of ["druck-links", "druck-rechts", "zeitlupe", "btn-auto", "btn-explode", "kontrast", "btn-theme"]) {
+test("Alle Bedienelemente sind da, und es gibt keinen Entlüftungsknopf (das Ventil entlüftet allein durch den Druckunterschied)", () => {
+  for (const id of ["druck-eingang", "zeitlupe", "btn-auto", "btn-explode", "kontrast", "btn-theme"]) {
     assert.ok(html.includes(`id="${id}"`), `Bedienelement ${id} fehlt`);
   }
-  // both pressure sliders from 0 to 8 bar in steps of half a bar, the slow motion starting at 1/10
-  for (const id of ["druck-links", "druck-rechts"]) assert.match(html, new RegExp(`id="${id}" min="0" max="8" step="0.5" value="0"`));
+  assert.ok(!html.includes('id="btn-entlueften"'), "ein Entlüftungsknopf passt nicht zu diesem Bauteil");
+  // the slider from 0 to 8 bar in steps of half a bar, the slow motion starting at 1/10
+  assert.match(html, /id="druck-eingang" min="0" max="8" step="0.5" value="0"/);
   assert.match(html, /id="zeitlupe"[^>]* value="10"/);
   assert.match(html, /id="zeitlupe-wert"[^>]*>1\/10</);
 });
 
-test("TODO(schnellentlueftungsventil): Die Legende ist vollständig: sieben Einträge, ein Knopf je Eintrag, jede Baugruppe gezeichnet, in der Reihenfolge der Spezifikation", () => {
-  assert.equal(LEGENDE.length, 7);
-  assert.deepEqual(LEGENDE.map((e) => e.nr), ["01", "02", "03", "04", "05", "06", "07"]);
-  assert.deepEqual(LEGENDE.map((e) => e.piece), ["anschluss2", "anschluss1l", "anschluss1r", "stopfen", "oring", "koerper", "gehaeuse"]);
+test("Die Legende ist vollständig: acht Einträge, ein Knopf je Eintrag, jede Baugruppe gezeichnet, außen zuerst", () => {
+  assert.equal(LEGENDE.length, 8);
+  assert.deepEqual(LEGENDE.map((e) => e.nr), ["01", "02", "03", "04", "05", "06", "07", "08"]);
+  assert.deepEqual(LEGENDE.map((e) => e.piece), ["anschluss2", "anschluss1", "haltering", "schalldaempfer", "oring", "duese", "manschette", "gehaeuse"]);
   assert.equal((html.match(/class="pickbtn"/g) || []).length, LEGENDE.length);
   const gezeichnet = new Set([...html.matchAll(/data-piece="([a-z0-9]+)"/g)].map((m) => m[1]));
   for (const e of LEGENDE) assert.ok(gezeichnet.has(e.piece), `Legendeneintrag "${e.piece}" hat keine Teile in der Zeichnung`);
 });
 
-test("TODO(schnellentlueftungsventil): Jeder Legendensatz hat mindestens zwei Sätze", () => {
+test("Jeder Legendensatz hat zwei bis fünf Sätze", () => {
   for (const e of LEGENDE) {
     const saetze = e.satz.split(/(?<=[.!?])\s+/).filter(Boolean);
-    assert.ok(saetze.length >= 2, `${e.piece}: nur ${saetze.length} Satz`);
+    assert.ok(saetze.length >= 2 && saetze.length <= 5, `${e.piece}: ${saetze.length} Sätze`);
   }
 });
 
-test("TODO(schnellentlueftungsventil): Die Zahlen kommen aus dem Modell: 1170 l/min bei 1 bar über den offenen Eingang, nichts durch den gesperrten", () => {
-  const offen = durchfluss({ s: 0, pL: absolut(0), pR: absolut(6), p2: absolut(5) }, M);
-  assert.equal(offen.gesamt, 1170);
-  assert.equal(offen.links, 0);
-  assert.ok(html.includes("<strong>1170 l/min</strong>"), "1170 l/min fehlt im Text");
-  assert.match(LEGENDE.map((e) => e.satz).join(" "), /1170 l\/min/);
-  // the legend names the model's assumptions with their values
-  assert.match(LEGENDE.find((e) => e.piece === "koerper").satz, new RegExp(`${String(M.schaltdruck).replace(".", ",")} bar`));
-  assert.match(LEGENDE.find((e) => e.piece === "koerper").satz, new RegExp(`${Math.round(M.schaltzeit * 1000)} ms`));
+test("Die Manschette ist als Gummi mit Lippen beschrieben, und was nachgezeichnet oder angenommen ist, steht dabei", () => {
+  const satz = LEGENDE.find((e) => e.piece === "manschette").satz;
+  assert.match(satz, /Lippen/);
+  assert.match(satz, /nachgezeichnet/);
+  assert.match(satz, new RegExp(`${komma(M.bandDp)} bar Druckunterschied in ${Math.round(M.schaltzeit * 1000)} ms um \\(angenommen\\)`));
+  assert.match(satz, new RegExp(`Hub von ${M.hub} mm ist überhöht`));
+});
+
+test("Die Zahlen kommen aus dem Modell: 960 l/min belüften, 1100 l/min entlüften, 2300 l/min bei 6 → 0 bar, nichts in der Mitte", () => {
+  assert.equal(durchfluss({ s: 1, p1: absolut(6), p2: absolut(5) }, M).q12, 960);
+  assert.equal(durchfluss({ s: -1, p1: absolut(0), p2: absolut(1) }, M).q23, 1100);
+  assert.equal(durchfluss({ s: -1, p1: absolut(0), p2: absolut(6) }, M).q23, 2300);
+  assert.deepEqual(durchfluss({ s: 0, p1: absolut(3), p2: absolut(3) }, M), { q12: 0, q23: 0 });
+  const text = html.match(/<div class="lesetext">[^]*?<\/div>/)[0];
+  for (const q of [M.qBel, M.qEnt, M.qEntMax]) assert.ok(text.includes(`${q} l/min`), `${q} l/min fehlt im Text`);
+  assert.ok(text.includes(`<strong>${M.qBel * M.qMaxFaktor} l/min</strong>`), "die Begrenzung der Anzeige fehlt im Text");
+  assert.match(text, /schreibt dann „\(begrenzt\)“ dazu/);
   // the readout stands in the page without JavaScript: two lines
   const zeilen = anzeigeZeilen(anzeige(neuerZustand(), M));
   for (const z of zeilen) assert.ok(html.includes(z), `Anzeige „${z}“ fehlt`);
-  assert.match(html, /data-readout[^>]*>Eingang links 0,0 bar/);
+  assert.match(zeilen[1], /^Manschette in der Mitte · beide Wege zu · Durchfluss 0\u00a0l\/min$/);
+  assert.match(html, /data-readout[^>]*>Eingang 1 0,0 bar/);
 });
 
-test("TODO(schnellentlueftungsventil): Der Erklärtext hat die Wahrheitstabelle als echte HTML-Tabelle: vier Fälle, ODER", () => {
+test("Der Erklärtext hat die Zustandstabelle als echte HTML-Tabelle: drei Fälle, im Modell", () => {
   const tabelle = html.match(/<table class="wahrheit">[^]*?<\/table>/)?.[0];
   assert.ok(tabelle, "keine Tabelle");
-  assert.match(tabelle, /<caption>/);
+  assert.match(tabelle, /<caption>[^<]*im Modell/);
   assert.equal((tabelle.match(/<th scope="col">/g) || []).length, 3);
-  const zeilen = [...tabelle.matchAll(/<tr><td>([01])<\/td><td>([01])<\/td><td>([01])<\/td><\/tr>/g)].map((m) => m.slice(1).map(Number));
-  assert.deepEqual(zeilen, [[0, 0, 0], [1, 0, 1], [0, 1, 1], [1, 1, 1]]);
-  for (const [l, r, a] of zeilen) assert.equal(a, l | r);
+  assert.match(tabelle, /<th scope="col">Manschette \(im Modell\)<\/th>/);
+  const zeilen = [...tabelle.matchAll(/<tr><td>([^<]*)<\/td><td>([^<]*)<\/td><td>([^<]*)<\/td><\/tr>/g)].map((m) => m.slice(1));
+  assert.equal(zeilen.length, 3);
+  assert.deepEqual(zeilen.map((z) => z[0]), ["p1 &gt; p2", "p1 &lt; p2", "p1 = p2"]);
+  assert.match(zeilen[0][1], /^oben, Düse zu/);
+  assert.match(zeilen[1][1], /^unten, Eingang 1 zu/);
+  assert.equal(zeilen[2][1], "in der Mitte");
+  assert.match(zeilen[0][2], /von 1 nach 2/);
+  assert.match(zeilen[1][2], /von 2 nach 3, bis p2 den Druck an 1 erreicht hat/);
+  assert.match(zeilen[2][2], /beide Wege zu/);
 });
 
-test("TODO(schnellentlueftungsventil): Der Text sagt: gesperrt ist nicht drucklos, wer zuerst kommt, was angenommen ist und wo der Eingang 1/3 nicht vorkommt", () => {
-  assert.match(html, /„Gesperrt“ heißt nicht „drucklos“/);
-  assert.match(html, /Signal, das <strong>zuerst<\/strong> kam/);
-  assert.match(html, /\(angenommen: Haftreibung und Trägheit\)/);
-  assert.match(html, /linear mit dem Druckabfall/);
-  assert.match(html, /kleinen Druckstoß/);
-  assert.match(html, /Zweidruckventil/);
-  assert.ok(!/1\/3/.test(html.replace(/id="zeitlupe-wert"[^>]*>1\/10</, "")), "der Hinweis 1/3 steht nur in der README");
+test("Der Text sagt die Annahmen und die Abgrenzung: nachgezeichnet, Innen-/Außengewinde angenommen, Zylinder statt Sechskant, 95 dB(A), Verweise", () => {
+  assert.match(html, /nachgezeichnet nach diesem Schnittbild/);
+  assert.match(html, /welches Ende Innengewinde und welches Außengewinde hat<\/strong>, ist in der Seite <strong>angenommen<\/strong>/);
+  assert.match(html, /Sechskant am Zapfen ist in der Zeichnung ein <strong>Zylinder<\/strong>/);
+  assert.match(html, /95 dB\(A\)/);
+  assert.match(html, /folgt dem Druck an 1 nach unten/);
+  assert.match(html, /entlüftet <strong>nur bis 1 bar<\/strong>/);
+  assert.match(html, /direkt am Zylinder<\/strong> eingebaut/);
+  for (const ziel of ["Wechselventil", "Drosselrueckschlagventil", "Rueckschlagventil"]) assert.match(html, new RegExp(`href="\\.\\./${ziel}/"`));
+  assert.ok(!/Pfeilrichtung/.test(html), "kein Pfeil in der Zeichnung, also keine Pfeilrichtung");
+  assert.ok(!/schneller als/.test(html), "der Text behauptet nicht, die Entlüftung sei schneller als eine andere");
+  assert.match(html, /ideal dicht/);
 });
 
-test("TODO(schnellentlueftungsventil): Das Schaltzeichen trägt nur die Ziffern 1, 1 und 2, und nur die Nummern stehen als Schrift in der Zeichnung", () => {
+test("Das Schaltzeichen trägt nur die Ziffern 1, 2 und 3, und die Anschlussbezeichnungen der Zeichnung sind 1 und 2", () => {
   const texte = [...html.matchAll(/<text[^>]*class="sz-text"[^>]*>([^<]*)</g)].map((m) => m[1]).sort();
-  assert.deepEqual(texte, ["1", "1", "2"]);
-  // TODO(schnellentlueftungsventil): das Schaltzeichen des Bauteils nennt seinen Namen im aria-label (figur/schaltzeichen.mjs); hier den Namen eintragen
-  assert.match(html, /aria-label="Schaltzeichen /);
-});
-
-test("TODO(schnellentlueftungsventil): Die Anschlussbezeichnungen stehen an den drei Schlauchenden der Zeichnung: 1, 1 und 2", () => {
+  assert.deepEqual(texte, ["1", "2", "3"]);
+  assert.match(html, /aria-label="Schaltzeichen Schnellentlüftungsventil: /);
   const bez = [...html.matchAll(/<text class="anschluss-bez"[^>]*>([^<]*)</g)].map((m) => m[1]).sort();
-  assert.deepEqual(bez, ["1", "1", "2"]);
+  assert.deepEqual(bez, ["1", "2"]);
 });
 
-test("TODO(schnellentlueftungsventil): Die Teile der Zeichnung: Verschlussstück, O-Ring, Körper und beide Lagen der Drehteile", () => {
-  for (const marke of ['data-lage="schnitt"', 'data-lage="ganz"', "data-hub", 'data-raum="L"', 'data-raum="R"', 'data-raum="A"', "data-mass", 'data-schnitt="b"', "data-luftlage-hinten"]) {
+test("Die Teile der Zeichnung: beide Lagen der Drehteile, die drei Räume, der bewegte Körper, die zwei Luftwege", () => {
+  for (const marke of ['data-lage="schnitt"', 'data-lage="ganz"', "data-hub", 'data-raum="E"', 'data-raum="A"', 'data-raum="D"', "data-mass", 'data-schnitt="b"', 'data-schnitt="d"', "data-luftlage-hinten"]) {
     assert.ok(html.includes(marke), `${marke} fehlt in der Zeichnung`);
   }
   assert.equal((html.match(/<g data-teil="kugel"/g) || []).length, 1);
+  for (const piece of ["gehaeuse", "manschette", "duese", "schalldaempfer", "haltering", "oring", "anschluss1", "anschluss2"]) assert.ok(html.includes(`data-piece="${piece}"`), piece);
+  // the two ways of the particles: 1 -> 2 and 2 -> 3, each with a route and a colour side
+  assert.match(html, /const BAHNEN = \{"bel":\{"punkte":.*"ent":\{"punkte":/);
+  assert.match(html, /const SEITE_VON = \{"bel":"E","ent":"A"\}/);
+});
+
+test("Das Gehäuse trägt Maße des Katalogs: 42,5 mm hoch, Achse 2 bei 27 mm, Ø 29 und Ø 33, Schlüsselweite 19 mm", () => {
+  const bau = readFileSync(BAU, "utf8");
+  assert.match(bau, /const XA = 38, ZP = 27, HOEHE = 42\.5/);
+  assert.match(bau, /const R_U = 14\.5, R_O = 16\.5, Z_O = 30/);
+  assert.match(bau, /const R_STUMPF = 9\.5, Z_STUMPF = 9\.5/);
+});
+
+/** The text a reader sees: no script, no style, no drawing, no markup. */
+const sichtbarerText = (seite) => seite.replace(/<(script|style|svg)[\s\S]*?<\/\1>/g, " ").replace(/<[^>]+>/g, " ");
+
+test("Im Text der Seite steht keine Zahl mit sechs oder mehr Nachkommastellen (Fließkommareste wie 0,010000000000000002)", () => {
+  const treffer = sichtbarerText(html).match(/\d+[.,]\d{6,}/g) ?? [];
+  assert.deepEqual(treffer, []);
+  const legende = LEGENDE.map((e) => e.satz).join(" ").match(/\d+[.,]\d{6,}/g) ?? [];
+  assert.deepEqual(legende, []);
 });

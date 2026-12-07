@@ -109,9 +109,13 @@ function schnellTeilschritt(z, masse, h) {
   z.p2 = kammerSchritt(z.p2, netto, 0, masse.volumen2, h, Math.max(z.p1, z.p2));
 }
 
-/** "oben" (from +0,98), "unten" (from -0,98), "mitte" (under 0,02), else "unterwegs": what the readout calls the cuff. */
+/**
+ * "oben" (from +0,98), "unten" (from -0,98), "mitte" (under 0,1: a tenth of the travel), else "unterwegs": what the readout calls the cuff.
+ * The cuff approaches the middle only slowly (the pressure difference that holds it shrinks as the pressures meet), so after a hold of
+ * a few tenths of a second it still stands a few hundredths off the middle; that counts as the middle, as the drawing shows it.
+ */
 export function manschettenZustand(z) {
-  return z.s >= 0.98 ? "oben" : z.s <= -0.98 ? "unten" : Math.abs(z.s) < 0.02 ? "mitte" : "unterwegs";
+  return z.s >= 0.98 ? "oben" : z.s <= -0.98 ? "unten" : Math.abs(z.s) < 0.1 ? "mitte" : "unterwegs";
 }
 
 const schnellBar = (x) => Math.round(x * 10) / 10 + 0;
@@ -119,14 +123,16 @@ const schnellBar = (x) => Math.round(x * 10) / 10 + 0;
 /** Rounded values for the card's readout: gauge bar to 0,1 (the drop may be negative), flow to whole l/min. */
 export function anzeige(z, masse = SEU_1_4) {
   const q = durchfluss(z, masse);
+  // a flow under 1 l/min is not shown (the cuff creeps towards the middle, the last tenths of a litre are no flow worth naming)
+  const lmin = (x) => (x < 1 ? 0 : Math.round(x));
   return {
     p1: Math.max(0, schnellBar(z.p1 - AUSSEN)),
     p2: Math.max(0, schnellBar(z.p2 - AUSSEN)),
     dp: schnellBar(z.p1 - z.p2),
     manschette: manschettenZustand(z),
-    q12: Math.round(q.q12) + 0,
-    q23: Math.round(q.q23) + 0,
-    q: Math.round(q.q12 + q.q23) + 0,
+    q12: lmin(q.q12),
+    q23: lmin(q.q23),
+    q: lmin(q.q12) + lmin(q.q23),
     // only the supply is capped by the model's choice; the exhaust cap is the catalogue value and is not called a cap
     begrenzt: q.q12 >= masse.qBel * masse.qMaxFaktor,
   };

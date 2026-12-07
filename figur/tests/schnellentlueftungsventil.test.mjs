@@ -85,14 +85,16 @@ test("Kein Durchfluss in der Mitte, in der Gegenrichtung und bei gesperrtem Weg,
   assert.ok(Object.is(durchfluss(zustand(1, b(0), b(0)), M).q12, 0), "kein negatives Null");
 });
 
-test("manschettenZustand: oben ab 0,98, unten ab −0,98, Mitte unter 0,02, dazwischen unterwegs", () => {
+test("manschettenZustand: oben ab 0,98, unten ab −0,98, Mitte unter 0,1, dazwischen unterwegs", () => {
   assert.equal(manschettenZustand(zustand(1, 1, 1)), "oben");
   assert.equal(manschettenZustand(zustand(0.981, 1, 1)), "oben");
   assert.equal(manschettenZustand(zustand(-1, 1, 1)), "unten");
   assert.equal(manschettenZustand(zustand(-0.981, 1, 1)), "unten");
   assert.equal(manschettenZustand(zustand(0, 1, 1)), "mitte");
-  assert.equal(manschettenZustand(zustand(0.019, 1, 1)), "mitte");
-  assert.equal(manschettenZustand(zustand(-0.019, 1, 1)), "mitte");
+  assert.equal(manschettenZustand(zustand(0.099, 1, 1)), "mitte");
+  assert.equal(manschettenZustand(zustand(-0.099, 1, 1)), "mitte");
+  assert.equal(manschettenZustand(zustand(0.11, 1, 1)), "unterwegs");
+  assert.equal(manschettenZustand(zustand(-0.11, 1, 1)), "unterwegs");
   assert.equal(manschettenZustand(zustand(0.5, 1, 1)), "unterwegs");
   assert.equal(manschettenZustand(zustand(-0.5, 1, 1)), "unterwegs");
 });
@@ -241,4 +243,23 @@ test("anzeigeZeilen: zwei Zeilen, deutsches Komma, echtes Minus, feste Leerzeich
   for (const z of [zustand(0.3, b(2.1234567), b(1.0000001)), zustand(-0.7, b(0.1 * 3), b(2.3000000004))]) {
     for (const zeile of anzeigeZeilen(anzeige(z, M))) assert.doesNotMatch(zeile, /\d[.,]\d{3,}/);
   }
+});
+
+test("Der Halt am Ende eines Automatik-Schritts (0,3 s nach dem Sprung) heißt „in der Mitte“ und zeigt keinen Durchfluss", () => {
+  // after 0,3 s the drop is Δp = 1 / (1 / 6 + 80 / 0,3 · 0,3) ≈ 0,0125 bar, so s = 0,042: under 0,1, the middle; the flow
+  // 960 · 0,042 · 0,0125 = 0,5 l/min is under 1 l/min and not shown, so no way is named
+  const z = lauf(neuerZustand(), 0.3, b(6));
+  assert.ok(z.s > 0.02 && z.s < 0.1, `s = ${z.s}`);
+  assert.equal(manschettenZustand(z), "mitte");
+  assert.equal(anzeigeZeilen(anzeige(z, M))[1], "Manschette in der Mitte · beide Wege zu · Durchfluss 0 l/min");
+  // the same down: 6 bar in 2, 1 at 0 bar, after 0,3 s
+  const e = lauf(zustand(0, b(0), b(6)), 0.3, b(0));
+  assert.ok(e.s < -0.02 && e.s > -0.1, `s = ${e.s}`);
+  assert.equal(anzeigeZeilen(anzeige(e, M))[1], "Manschette in der Mitte · beide Wege zu · Durchfluss 0 l/min");
+});
+
+test("anzeige: ein Durchfluss unter 1 l/min steht als 0, ab 1 l/min als ganze Zahl", () => {
+  assert.equal(anzeige(zustand(0.04, b(6), b(5.9875)), M).q12, 0);        // 960 · 0,04 · 0,0125 = 0,48 l/min
+  assert.equal(anzeige(zustand(1, b(6), b(5.999)), M).q12, 0);            // 960 · 1 · 0,001 = 0,96 l/min
+  assert.equal(anzeige(zustand(1, b(6), b(5.998)), M).q12, 2);            // 960 · 1 · 0,002 = 1,92 l/min
 });

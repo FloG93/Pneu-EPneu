@@ -20,7 +20,7 @@
 // What the page's `window.__figur` must offer: `geometrie` (with LAENGE; HOEHE for the scale on the other
 // axis), `offen()`, `weiter()`; for the pixel contrast `messpunkte` ({ raum: [x, z] } in mm) and
 // `bildPunkt(x, z)`; with `luftwege: true` also `luftwege` (boxes [x0, x1, z0, z1] in mm) and `zuMm(x, y)`;
-// with `nurBohrung` in a direction step `bahn(name)`. Missing hooks are named up front (`fehlendeHaken`). The page's drawing carries `data-mass` (the housing's
+// with `nurBohrung` in a direction step `bahn(name)`; the helper `steigt` (the vertical direction of a stream's particles in a box of the cut plane) also needs `zuMm`. Missing hooks are named up front (`fehlendeHaken`). The page's drawing carries `data-mass` (the housing's
 // cut face, bottom left, bottom right, top right, top left), `data-raum`, `data-strom`, `data-piece`,
 // `data-lage`, `data-hub`, `[data-corner="hint"]`, `.leiste .regler`, `.lesetext`.
 //
@@ -244,6 +244,26 @@ export function hilfen(seite, modus) {
     return { n: ergebnis.length, schritt: mitteVon(ergebnis) };
   }, [name, { nurBohrung, dtMax, paare, versuche, deckkraft }]);
   /**
+   * The vertical direction of a stream's particles inside a box of the cut plane (x and z in mm, from `__figur.zuMm`): two samples one frame
+   * apart, read inside the page, the median of the steps in mm (positive = up). For a route that bends, so that one run of `lauf` (the first
+   * stretch only) cannot say where the particles go: the box picks one stretch. A particle that wraps round jumps far and is left out
+   * (a step over 3 mm). Returns the median and how many steps it is made of (`paare` steps are collected, 60 tries at most).
+   */
+  const steigt = (name, [x0, x1], [z0, z1], paare = 6) => seite.evaluate(async ([n, xa, xb, za, zb, k]) => {
+    const lies = () => [...document.querySelectorAll(`[data-strom="${n}"] circle`)].map((c) => {
+      const [x, z] = window.__figur.zuMm(Number(c.getAttribute("cx")), Number(c.getAttribute("cy")));
+      return { o: Number(c.getAttribute("opacity")), z, drin: x >= xa && x <= xb && z >= za && z <= zb };
+    });
+    const bild = () => new Promise((r) => requestAnimationFrame(r));
+    const schritte = [];
+    for (let versuch = 0; versuch < 60 && schritte.length < k; versuch += 1) {
+      const a = lies(); await bild(); const b = lies();
+      a.forEach((p, i) => { if (p.o > 0.1 && b[i].o > 0.1 && p.drin && b[i].drin && Math.abs(b[i].z - p.z) < 3) schritte.push(b[i].z - p.z); });
+    }
+    schritte.sort((x, y) => x - y);
+    return { n: schritte.length, median: schritte.length ? schritte[Math.floor(schritte.length / 2)] : 0 };
+  }, [name, x0, x1, z0, z1, paare]);
+  /**
    * Every visible particle: it lies on no solid part (the part's `data-piece` is in `feste`; a layer that is blended
    * out and the air's own bore of a cut fitting are not there), and with `mitWegen` also inside an air passage of the
    * page's `luftwege` (converted back from the drawing to the cut plane).
@@ -276,7 +296,7 @@ export function hilfen(seite, modus) {
     return { gezaehlt, falsch };
   }, [feste, mitWegen, lagen]);
   return { nachBildern, text, hell, staerker, gleich, kasten, masstab, teilchen, warteIrgendwoTeilchen, warteTeilchen, zeitlupe,
-    pixelAnClient, pixelAnBild, lauf, luftPruefung };
+    pixelAnClient, pixelAnBild, lauf, steigt, luftPruefung };
 }
 
 /**

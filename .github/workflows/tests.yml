@@ -29,7 +29,7 @@ jobs:
         run: npm run pruef:wechsel
       - name: Geometrie des Rückschlagventils prüfen
         run: npm run pruef:rueckschlagventil
-      - name: Geometrie des Schnellentlüftungsventil prüfen
+      - name: Geometrie des Schnellentlüftungsventils prüfen
         run: npm run pruef:schnellentlueftungsventil
       - name: Erzeugte Seiten sind aktuell
         # npm test und die Prüfschritte bauen die Seiten neu; ein vergessener

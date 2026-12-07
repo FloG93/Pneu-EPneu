@@ -167,9 +167,14 @@ export const RUBRIKEN = [
       {
         id: "schnellentlueftungsventil",
         name: "Schnellentlüftungsventil",
-        satz: "Lässt die Abluft direkt am Zylinder ins Freie, statt den Weg zurück durchs Ventil zu nehmen. Macht den Rückhub deutlich schneller.",
-        zustand: "geplant",
+        satz:
+          "Eine Gummimanschette liegt lose zwischen dem Sitz des Eingangs und der Düse der Entlüftung: Von 1 nach 2 hebt der Druck sie an die Düse, und die Luft strömt an ihren Lippen vorbei; fällt der Druck an 1, drückt die Luft aus 2 sie auf den Sitz und entweicht direkt durch Düse und Schalldämpfer ins Freie. "
+          + "Kräftiges Blau steht unter Druck, blasses ist drucklos, und das Schaltzeichen schaltet mit. "
+          + "Regler, Automatik, Zeitlupe und Zerlegen.",
+        zustand: "fertig",
+        ordner: "Schnellentlueftungsventil",
         sinnbild: "Schnellentlüftungsventil",
+        marken: ["SEU-1/4", "G1/4", "entlüftet schnell"],
       },
       {
         id: "wechselventil",

@@ -608,7 +608,7 @@ export function schnellentlueftungsSymbol({ feld = 60 } = {}) {
 
   const breite = Math.ceil(xT + f * 0.2 + rand);
   const hoehe = Math.ceil(yUnten + rand);
-  const beschr = "Schaltzeichen Schnellentlüftungsventil: in einem Rechteck eine Leitung von Anschluss 1 links über einen offenen Sitz zu einem Knoten, von dort oben der Anschluss 2 und rechts eine Kugel in einem Sitz, dahinter der Anschluss 3 mit Schalldaempfer; eine gestrichelte Steuerleitung führt von 2 zum Weg nach 3";
+  const beschr = "Schaltzeichen Schnellentlüftungsventil: in einem Rechteck eine Leitung von Anschluss 1 links über einen offenen Sitz zu einem Knoten, von dort oben der Anschluss 2 und rechts eine Kugel in einem Sitz, dahinter der Anschluss 3 mit Schalldämpfer; eine gestrichelte Steuerleitung führt von 2 zum Weg nach 3";
   const attr = `data-kugelweg="${zahl(weg)}" data-kugel-x0="${zahl(kx0)}" data-kugel-r="${zahl(r)}" data-apex-l="${zahl(apexL)}" data-apex-r="${zahl(apexR)}" data-xm="${zahl(xM)}" data-ym="${zahl(ym)}" data-luecke="${zahl(f * 0.08)}"`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="sz-symbol" viewBox="0 0 ${breite} ${hoehe}" width="${breite}" height="${hoehe}" role="img" aria-label="${beschr}" ${attr} color="currentColor">`
     + rahmen + sitzLinks + sitzRechts + eingang + ausgang + abluft + kugel + ziffern + "</svg>";

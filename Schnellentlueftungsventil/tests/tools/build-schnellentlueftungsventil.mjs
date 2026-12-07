@@ -17,6 +17,7 @@ import * as k from "../../../.claude/skills/anatomy/kit/iso-kit.mjs";
 import * as G from "../../../.claude/skills/anatomy/kit/lathe.mjs";
 import * as A from "../../../.claude/skills/anatomy/kit/audit.mjs";
 import { tubePieces, tubeSvg } from "../../../.claude/skills/anatomy/kit/tube.mjs";
+import * as LU from "../../../figur/luft.mjs";
 import * as VS from "../../../figur/ventilseite.mjs";
 import * as SS from "../../../figur/schnittseite.mjs";
 import * as SCH from "../../../figur/schnitt.mjs";
@@ -287,12 +288,33 @@ const svg = ST.figur({
 const ANZEIGE = anzeigeZeilen(anzeige(neuerZustand(), M)).join("\n");
 const P_MAX = 8;                                     // bar: the slider's top
 const P_VOLL = 6;                                    // bar: from here on a room shows the full strong blue
+const OFFEN_AB = 0.15;                               // |s|: from here on the cuff stands clear (0,2 mm) and the particles show
 // The automatic cycle, eight steps (the spec's order): the pressure at 1 in bar. On, hold, off, hold, a lower pressure, hold, lower still, hold.
 const AUTO_SCHRITTE = [6, 6, 0, 0, 3, 3, 1, 1];
 
+// --- Air: the ways the particles take, in the cut plane (x along the spigot, z up; all on the left of the axis, where the side bore is) --------
+// "bel" (1 -> 2): up the stub and through the seat bore, under the lifted cuff out to the strip between its lip and the wall, up that strip
+// and left into the side bore, through the spigot to the hose of 2. "ent" (2 -> 3): from the hose of 2 into the chamber, down beside the nozzle's
+// neck to its foot, up through the neck, along the gap between the nozzle's cone and the silencer, through the silencer (a porous body: the
+// air passes it up and inwards) and out of the V of its top into the open. Both are drawn for the fully moved cuff; the page shows particles
+// only while the model lets air flow and the cuff stands clear of the seat or the nozzle (the way is free there).
+const ENDE_1 = ENDE_SCHLAUCH[0][2] + 1, ENDE_2 = ENDE_SCHLAUCH[1][0] + 1;
+const R_STREIFEN = 12;                               // the strip between the cuff's lip (tip at 11,5) and the chamber's wall (12,5)
+const ZIEL_OBEN = HOEHE + 2;                         // where the exhaust stream ends: above the housing, fading out
+const ROUTEN_2D = {
+  bel: [[XA, ENDE_1], [XA, 13], [XA - 9, 13], [XA - R_STREIFEN, 14.5], [XA - R_STREIFEN, 25.5], [XA - R_STREIFEN - 1.5, ZP], [ENDE_2, ZP]],
+  ent: [[ENDE_2, ZP], [XA - 9, ZP], [XA - 9, 21.8], [XA - 3.5, 21.8], [XA - 2.5, 24], [XA - 2.5, 28.2], [XA - 5.5, 28.5], [XA - 3, 32.5], [XA - 2.4, 34.6], [XA - 2.4, ZIEL_OBEN]],
+};
+const BAHNEN = Object.fromEntries(Object.entries(ROUTEN_2D).map(([name, punkte]) => [name, LU.bahn(punkte.map(([x, z]) => [x, 0, z]), P, k.iso)]));
+/** Boxes (x0, x1, z0, z1) along a polyline, for the places the rooms do not cover (the gap under the silencer, the silencer, the open V above it). */
+const entlang = (punkte, b = 1) => punkte.slice(1).flatMap(([x1, z1], i) => {
+  const [x0, z0] = punkte[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 0.5));
+  return Array.from({ length: n + 1 }, (_, j) => { const x = x0 + ((x1 - x0) * j) / n, z = z0 + ((z1 - z0) * j) / n; return [x - b, x + b, z - b, z + b]; });
+});
+
 // Where there is air, in mm in the cut plane (x0, x1, z0, z1): the rooms and the bores of the fittings. The browser test reads it.
 const LUFTWEGE = [
-  ...RAUM_RECHTECKE.map(([, r]) => r), ...Object.values(AUSSEN_HOHL).map(([r]) => r),
+  ...RAUM_RECHTECKE.map(([, r]) => r), ...Object.values(AUSSEN_HOHL).map(([r]) => r), ...entlang(ROUTEN_2D.ent.slice(5)),
 ];
 // Where the browser test reads the drawn colour of each room: a point of air in the cut plane (mm), clear of every part.
 const MESSPUNKTE = { E: [XA, (Z_GEW1 + Z_SITZ) / 2], A: [XA + 9.5, 26], D: [XA + 3.2, 23.5] };
@@ -300,9 +322,11 @@ const MESSPUNKTE = { E: [XA, (Z_GEW1 + Z_SITZ) / 2], A: [XA + 9.5, 26], D: [XA +
 const KONSTANTEN = `
 const HUB = ${M.hub};
 const MESSPUNKTE = ${JSON.stringify(MESSPUNKTE)};
-const GEO = ${JSON.stringify({ LAENGE: 2 * R_U, HOEHE: Z_O - Z_STUMPF, HUB: M.hub })};
+// the cut rectangle (LAENGE, HOEHE: for the scale), the cuff's travel and where it rests (for the browser test: the cuff's first corners, the seat's and the nozzle's height)
+const GEO = ${JSON.stringify({ LAENGE: 2 * R_U, HOEHE: Z_O - Z_STUMPF, HUB: M.hub, ACHSE: XA, MANSCHETTE: { z0: MANSCHETTE.z[0], z1: MANSCHETTE.z[1], r0: MANSCHETTE.r[0], innen: LIPPE.innen }, SITZ: Z_SITZ, DUESE_UNTEN: DUESE[0][1] })};
 const LUFTWEGE = ${JSON.stringify(LUFTWEGE)};
 const P_VOLL = ${P_VOLL};
+const OFFEN_AB = ${OFFEN_AB};
 const AUTO_SCHRITTE = ${JSON.stringify(AUTO_SCHRITTE)};`;
 
 // What only the quick exhaust valve knows: the cuff's slide with the model, the tones of the three rooms, the slider and the eight-step
@@ -344,7 +368,12 @@ function hubStellen(anteil) {
 const rauTon = (F, p) => mische(F.abluft, F.druck, Math.min(1, Math.max(0, (p - AUSSEN) / P_VOLL)));
 function zeichneLuft(dm, dt) {
   const F = luftFarben();
-  setzeRaumFarben({ E: rauTon(F, zustand.p1), A: rauTon(F, zustand.p2), D: rauTon(F, zustand.s < -0.02 ? zustand.p2 : AUSSEN) });
+  const ton = { E: rauTon(F, zustand.p1), A: rauTon(F, zustand.p2), D: rauTon(F, zustand.s < -0.02 ? zustand.p2 : AUSSEN) };
+  setzeRaumFarben(ton);
+  // Each stream carries the model's flow of its way (never negative) in the tone of the air it comes from, and only while the cuff
+  // stands clear: the way is drawn for the fully moved cuff.
+  const q = durchfluss(zustand, SEU_1_4);
+  luftStroeme(dt, ton, { bel: zustand.s >= OFFEN_AB ? q.q12 : 0, ent: zustand.s <= -OFFEN_AB ? q.q23 : 0 });
 }
 
 const anzeigeText = () => anzeigeZeilen(anzeige(zustand, SEU_1_4)).join("\\n");
@@ -420,7 +449,9 @@ figurStarten({
 `;
 
 const live = SS.lebendSkript({
-  wurzel: WURZEL, P, MOVE, STAGGER, ansicht: ANSICHT, LEGENDE, BAHNEN: {}, SEITE_VON: {}, ANZAHL: {}, VORNE: [],
+  wurzel: WURZEL, P, MOVE, STAGGER, ansicht: ANSICHT, LEGENDE, BAHNEN, SEITE_VON: { bel: "E", ent: "A" },
+  ANZAHL: Object.fromEntries(Object.entries(BAHNEN).map(([name, b]) => [name, Math.max(6, Math.round(b.gesamt / 24))])),
+  VORNE: Object.keys(BAHNEN),                          // in front of everything: the fittings' bores are painted over the housing
   SKALA: { tempo: 0.25, tempoMax: 160, bezug: M.qBel },
   AUTO_TAKT: 0.3,                                      // model seconds: at the start's slow motion 1/10 that is 3 s a step
   raumDeckung: 0.97,
@@ -443,25 +474,35 @@ const BEIFIGUR = SS.schaltzeichenBlock({
 
 // --- The prose underneath ---------------------------------------------------------------------------
 const ms = Math.round(M.schaltzeit * 1000);
+const BAND = komma(M.bandDp, 1);
+const Q_MAX = M.qBel * M.qMaxFaktor;                 // the readout's cap of the supply, l/min
 const LESETEXT = `<div class="lesetext">
 <h2>Was man sieht</h2>
-<p>Das Schnellentlüftungsventil ist durch seine Mitte aufgeschnitten. Aufbau und Außenmaße stammen vom Festo-Ventil SEU-1/4 (Katalog, „Funktionsschnitt“); das Innere ist <strong>nachgezeichnet nach diesem Schnittbild</strong>, die Innenmaße sind <strong>angenommen</strong>.
-Unten sitzt der Eingang <strong>1</strong> am Stutzen, links der Ausgang <strong>2</strong> am Gewindezapfen, oben ist die Entlüftung <strong>3</strong> offen. Der Sechskant am Zapfen ist in der Zeichnung ein Zylinder.
-Im Gehäuse liegt lose die <strong>Manschette</strong> aus Gummi (schwarz) zwischen dem <strong>Sitzring</strong> unten und der <strong>Düse</strong> oben; über der Düse steckt der <strong>Schalldämpfer</strong> unter einem <strong>Haltering</strong>. Der Hub der Manschette ist mit ${M.hub} mm größer gezeichnet, als er ist.</p>
+<p>Das Schnellentlüftungsventil wird <strong>direkt am Zylinder</strong> eingebaut: Es lässt die Abluft des Zylinders nicht den langen Weg durch Schlauch und Steuerventil zurücknehmen, sondern gleich neben dem Zylinder ins Freie. Hier ist es durch seine Mitte aufgeschnitten. Aufbau und Außenmaße stammen vom Festo-Ventil SEU-1/4 (Katalog, „Funktionsschnitt“); das Innere ist <strong>nachgezeichnet nach diesem Schnittbild</strong>, die Innenmaße sind <strong>angenommen</strong>.
+Unten sitzt der Eingang <strong>1</strong> (von der Steuerung), links der Ausgang <strong>2</strong> (zum Zylinder), oben ist die Entlüftung <strong>3</strong> offen, mit Schalldämpfer (Schalldruckpegel 95 dB(A) laut Datenblatt). Im Gehäuse liegt lose die <strong>Manschette</strong> aus Gummi (schwarz, mit Lippen am Rand) zwischen dem <strong>Sitz</strong> des Eingangs und der <strong>Düse</strong> der Entlüftung; über der Düse steckt der <strong>Schalldämpfer</strong> unter einem <strong>Haltering</strong>.
+Aus dem Katalog stammt das Gewinde G1/4; <strong>welches Ende Innengewinde und welches Außengewinde hat</strong>, ist in der Seite <strong>angenommen</strong> (das Katalogbild zeigt den Stutzen 1 mit Innengewinde und den Zapfen 2 mit Außengewinde). In Wirklichkeit wird der Zapfen in den Zylinder oder einen Anschluss geschraubt; die Zeichnung zeigt statt dessen eine Verschraubung. Der Sechskant am Zapfen ist in der Zeichnung ein <strong>Zylinder</strong>, und der Hub der Manschette ist mit ${M.hub} mm größer gezeichnet, als er ist.</p>
 
 <h2>Belüften, Entlüften, Mitte</h2>
-<p>Die Manschette schaltet allein durch den Druckunterschied zwischen 1 und 2. Ist der Druck an 1 höher, hebt sie ab, schließt die Düse und lässt die Luft über ihre Lippen von 1 nach 2 strömen. Ist der Druck an 2 höher, drückt er sie auf den Sitz des Eingangs 1: Die Luft aus dem Zylinder entweicht nicht durch das Steuerventil zurück, sondern durch Düse und Schalldämpfer ins Freie (95 dB(A) laut Katalog).</p>
+<p>Die Manschette schaltet allein durch den Druckunterschied zwischen 1 und 2. Ist der Druck an 1 höher, hebt sie ab und schließt die Düse: Die Luft strömt an ihren Lippen vorbei von 1 nach 2 und füllt den Zylinder. Ist der Druck an 2 höher, drückt er sie auf den Sitz des Eingangs 1. Die Luft aus dem Zylinder entweicht dann nicht durch das Steuerventil zurück, sondern durch Düse und Schalldämpfer ins Freie.</p>
 <table class="wahrheit">
-<caption>Zustände des Schnellentlüftungsventils (Δp = Druck an 1 minus Druck an 2)</caption>
-<thead><tr><th scope="col">Druckunterschied</th><th scope="col">Manschette</th><th scope="col">Luft</th></tr></thead>
+<caption>Zustände des Schnellentlüftungsventils im Modell (Δp = Druck an 1 minus Druck an 2)</caption>
+<thead><tr><th scope="col">Druckunterschied</th><th scope="col">Manschette (im Modell)</th><th scope="col">Luft</th></tr></thead>
 <tbody>
-<tr><td>p1 &gt; p2</td><td>oben, Düse zu</td><td>strömt von 1 nach 2</td></tr>
-<tr><td>p1 &lt; p2</td><td>unten, Eingang 1 zu</td><td>entweicht von 2 nach 3, bis p2 den Druck an 1 erreicht hat</td></tr>
+<tr><td>p1 &gt; p2</td><td>oben, Düse zu (ab ${BAND} bar Unterschied ganz, darunter erst teilweise)</td><td>strömt von 1 nach 2</td></tr>
+<tr><td>p1 &lt; p2</td><td>unten, Eingang 1 zu (ab ${BAND} bar Unterschied ganz, darunter erst teilweise)</td><td>entweicht von 2 nach 3, bis p2 den Druck an 1 erreicht hat</td></tr>
 <tr><td>p1 = p2</td><td>in der Mitte</td><td>beide Wege zu, nichts strömt</td></tr>
 </tbody>
 </table>
-<p>Das Modell schaltet über ${komma(M.bandDp, 1)} bar Druckunterschied in ${ms} ms um (angenommen). Katalogwerte sind ${M.qBel} l/min beim Belüften und ${M.qEnt} l/min beim Entlüften, je bei 1 bar Druckabfall, und ${M.qEntMax} l/min beim Entlüften von 6 auf 0 bar.</p>
+<p>Die Automatik spielt das in acht Schritten durch: 1 auf 6 bar (die Manschette steigt, 2 füllt sich), halten, 1 auf 0 (sie fällt auf den Sitz, 2 entlüftet bis 0 bar), halten, 1 auf 3 bar (sie steigt, 2 füllt sich auf 3 bar), halten, 1 auf 1 bar (sie fällt, 2 entlüftet <strong>nur bis 1 bar</strong>), halten. Der Druck an 2 <strong>folgt dem Druck an 1 nach unten</strong>, nicht weiter: Bei gleichem Druck steht die Manschette in der Mitte, und beide Wege sind zu. Das Modell schaltet über ${BAND} bar Druckunterschied in ${ms} ms um (angenommen).</p>
+
+<h2>Wozu das gut ist</h2>
+<p>Ohne das Ventil müsste die Abluft eines Zylinders durch den ganzen Schlauch und das Steuerventil zurück, ein langer, enger Weg. Mit dem Ventil direkt am Zylinder hat sie einen <strong>kurzen Weg ins Freie</strong>; das ist der Grund, warum man es dort einbaut. Der Schalldämpfer am Ventil hält dabei den Lärm klein (95 dB(A), Datenblatt). Die Einbaulage ist beliebig (Datenblatt). Katalogwerte sind ${M.qBel} l/min beim Belüften und ${M.qEnt} l/min beim Entlüften, je bei 1 bar Druckabfall (6 → 5 bar), und ${M.qEntMax} l/min beim Entlüften von 6 auf 0 bar.</p>
+
+<h2>Was es nicht ist</h2>
+<p>Das <a href="../Wechselventil/">Wechselventil</a> hat zwei Eingänge und einen Ausgang und wählt den höheren Druck; das Schnellentlüftungsventil hat nur einen Eingang und einen Ausgang und dazu den Weg ins Freie. Das <a href="../Drosselrueckschlagventil/">Drosselrückschlagventil</a> bremst die Luft, ohne sie ins Freie zu lassen. Das <a href="../Rueckschlagventil/">Rückschlagventil</a> sperrt nur einen Weg und hat keine Entlüftung.</p>
+<p class="hinweis">Alle Zahlen kommen aus dem Modell, das auch die Manschette und die Farben bewegt. Katalog sind nur die drei Durchflüsse, G1/4 an den Anschlüssen 1 und 2, der Betriebsdruck von 0,5 bis 10 bar (die Regler gehen von 0 bis ${P_MAX} bar; darunter gilt das nur im Modell), 95 dB(A) und die Außenmaße. Alles andere ist angenommen: Der Durchfluss wächst im Modell linear mit dem Druckabfall; die Anzeige begrenzt das Belüften deshalb auf das Doppelte des Katalogwerts, <strong>${Q_MAX} l/min</strong>, und schreibt dann „(begrenzt)“ dazu. Angenommen sind außerdem die ${komma(M.volumen2 / 1000, 0)} cm³ hinter dem Ausgang, die Schaltzeit, das Band von ${BAND} bar und alle Maße im Inneren. Das Modell ist ideal dicht, ein echtes Ventil verliert etwas. Die Teilchen zeigen die Luft in der Schnittebene und nur, solange die Manschette sichtbar frei steht.</p>
 <a class="zurueck" href="../">← Zurück zur Übersicht</a>
+<!-- TODO(schnellentlueftungsventil): Wächter, wird zuletzt entfernt -->
 </div>`;
 
 const TABELLE_CSS = `.lesetext table.wahrheit { border-collapse: collapse; margin: 0 0 11px; max-width: 100%; font-variant-numeric: tabular-nums }
@@ -476,8 +517,8 @@ SS.seiteSchreiben({
   css: EIGENES_CSS,
   titel: "Schnellentlüftungsventil – Pneumatik",
   kartenTitel: "Schnellentlüftungsventil",
-  // ENTWURF and the marker in the brackets stay until the page is ready to show (the guards in pages.yml and in the test see it and refuse to publish)
-  hinweis: "ENTWURF – nicht veröffentlichen (TODO(schnellentlueftungsventil)) · Eingang 1, Automatik, Zeitlupe, zerlegen",
+  // the draft guard (a TODO( marker, see LESETEXT) stays until the page is ready to show
+  hinweis: "Eingang 1 einstellen, Automatik, Zeitlupe, zerlegen",
   anzeige: ANZEIGE,
   schluessel: [
     { mark: "blue", label: "Kräftiges Blau: Druckluft unter Druck" },
