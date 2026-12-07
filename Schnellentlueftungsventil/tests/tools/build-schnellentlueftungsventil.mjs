@@ -85,10 +85,10 @@ const MOVE = {
   ...MOVE_BASIS,
   anschluss2: [-34, 14, 0],
   anschluss1: [0, 16, -24],
-  haltering: [0, 0, 36],
-  schalldaempfer: [0, 0, 24],
-  duese: [0, 0, 12],
-  oring: [0, 0, 3],
+  haltering: [0, 0, 50],
+  schalldaempfer: [0, 0, 36],
+  duese: [0, 0, 22],
+  oring: [0, 0, 4],
   manschette: [0, 34, 12],
   gehaeuse: [0, 0, 0],
 };
@@ -192,7 +192,7 @@ const kreuz = (poly3) => L(hatchSegmente(poly3.map((q) => [q[0], q[2]]), -1)
 function duese() {
   gruppe("duese");
   const f = flaechenVon(DUESE);
-  put([XA, 0, 30], zweiLagen([...f.map((p) => schnittFlaeche(p, -1, { ton: "b", strich: "mid" })), L(f.map(umriss).join(""), { tone: "hi" })].join(""),
+  put([XA + 9.5, 0, 30.5], zweiLagen([...f.map((p) => schnittFlaeche(p, -1, { ton: "b", strich: "mid" })), L(f.map(umriss).join(""), { tone: "hi" })].join(""),
     [SV(G.lathe(meridian(DUESE), FZ, P, { fill: "facets" }), { tone: "mid" }), L(G.circleOf(FZ, 22.5, 7, P), { tone: "faint" })].join("")), [
     rec(A.lathe(FZ, meridian(DUESE), { name: "duese.kern" })),
   ], { name: "duese.kern" });
@@ -202,7 +202,7 @@ function schalldaempfer() {
   gruppe("schalldaempfer");
   const rechts = DAEMPFER.slice(1), links = rechts.slice().reverse().map(([r, z]) => [-r, z]);
   const poly = [[0, DAEMPFER[0][1]], ...rechts, ...links.slice(1)].map(([r, z]) => [XA + r, 0, z]);
-  put([XA, 0, 35], zweiLagen([schnittFlaeche(poly, 1, { ton: "d", strich: "mid" }), kreuz(poly), L(ring3(poly), { tone: "hi" })].join(""),
+  put([XA + 9, 0, 35.5], zweiLagen([schnittFlaeche(poly, 1, { ton: "d", strich: "mid" }), kreuz(poly), L(ring3(poly), { tone: "hi" })].join(""),
     [SV(G.lathe(meridian(DAEMPFER), FZ, P, { fill: "facets" }), { tone: "lo" }), L(G.circleOf(FZ, 40.5, 14.5, P), { tone: "faint" })].join("")), [
     rec(A.lathe(FZ, meridian(DAEMPFER), { name: "schalldaempfer.kern" })),
   ], { name: "schalldaempfer.kern" });
@@ -211,7 +211,7 @@ function schalldaempfer() {
 function haltering() {
   gruppe("haltering");
   const kasten = (v) => [[XA + v * RING.r[0], 0, RING.z[0]], [XA + v * RING.r[1], 0, RING.z[0]], [XA + v * RING.r[1], 0, RING.z[1]], [XA + v * RING.r[0], 0, RING.z[1]]];
-  put([XA, 0, 41], zweiLagen([1, -1].map((v) => schnittFlaeche(kasten(v), 1, { ton: "k", strich: "mid" }) + L(ring3(kasten(v)), { tone: "hi" })).join(""),
+  put([XA + 13.5, 0, 41.25], zweiLagen([1, -1].map((v) => schnittFlaeche(kasten(v), 1, { ton: "k", strich: "mid" }) + L(ring3(kasten(v)), { tone: "hi" })).join(""),
     SV(G.ringBand(RING.z[0], RING.z[1], RING.r[0], RING.r[1], FZ, P, { fill: "facets" }), { tone: "hi" })), [
     rec(A.ring(FZ, RING.z[0], RING.z[1], RING.r[0], RING.r[1], { name: "haltering.ring" })),
   ], { name: "haltering.ring" });
@@ -254,7 +254,7 @@ ST.anordnen({
   reihe: ["manschette.kern", "duese.kern", "oring.schnur:0", "schalldaempfer.kern", "haltering.ring"],
   ganzStuecke: ["anschluss1", "anschluss2", "oring"],
 });
-const ANSICHT = ST.ansicht({ W, H, weite: 0.03 });
+const ANSICHT = ST.ansicht({ W, H, weite: 0.03, mitte: { oring: [XA, ORING.r, ORING.z] } });   // the O-ring's number on the cord's near side, where no part covers it
 {
   // The view with everything out is computed from the parts' middles; a hose that bends towards the viewer reaches further than its
   // middle does. The view grows until every point of every hose, moved to the end of its way, lies inside it (same aspect ratio).
