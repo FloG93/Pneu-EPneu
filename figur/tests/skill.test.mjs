@@ -28,6 +28,8 @@ const PAARE = [
   ["vorlage/figur/tests/ventilseite.test.mjs", "figur/tests/ventilseite.test.mjs"],
   ["vorlage/figur/schnittteile.mjs", "figur/schnittteile.mjs"],
   ["vorlage/figur/schnittseite.mjs", "figur/schnittseite.mjs"],
+  ["vorlage/figur/bauarten.mjs", "figur/bauarten.mjs"],
+  ["vorlage/figur/tests/bauarten.test.mjs", "figur/tests/bauarten.test.mjs"],
   ["vorlage/figur/tests/schnittteile.test.mjs", "figur/tests/schnittteile.test.mjs"],
   ["vorlage/figur/tests/schnittseite.test.mjs", "figur/tests/schnittseite.test.mjs"],
   ["vorlage/figur/zylinderteile.mjs", "figur/zylinderteile.mjs"],

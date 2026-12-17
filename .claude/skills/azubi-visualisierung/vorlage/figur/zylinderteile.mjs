@@ -119,26 +119,30 @@ export function zylinderMasse(Z, { deckel, rohrEnde, ragt, zc = 62 }) {
 export const MOVE_BASIS = { grund: [0, 0, 0], luft: [0, 0, 0] };
 
 /**
- * The recorder of a build script with its `put` (the group set last owns the next part) and `gruppe`.
+ * The recorder of a build script with its `put` (the group set last owns the next part), `gruppe` and `bauart`.
  * A group belongs to the assembly of the same name unless `PIECE_OF` says another.
  */
 export function zeichner({ P, PIECE_OF = {}, MOVE, fensterId = "fenster-rohr" }) {
   const R = A.recorder(P);
   let GRUPPE = "grund";
+  let BAUART = null;
   const gruppe = (g) => { GRUPPE = g; };
+  // `bauart("vz")`: everything put from here on belongs to that variant of the part (figur/bauarten.mjs); `bauart(null)` ends it.
+  const bauart = (b) => { BAUART = b; };
   function put(pos, svg, shapes = [], extra = {}) {
-    const { bias = 0, gruppe: gr = GRUPPE, name = gr, clip = false, hub = false, schieber: istSchieber = false, ...rest } = extra;
+    const { bias = 0, gruppe: gr = GRUPPE, name = gr, clip = false, hub = false, schieber: istSchieber = false, variante = BAUART, ...rest } = extra;
     const piece = PIECE_OF[gr] ?? gr;
     let inhalt = svg;
-    if (hub) inhalt = `<g data-hub>${inhalt}</g>`;
+    // `hub: true` moves with the page's one moving part; `hub: "teller"` is a moving part of its own (`[data-hub="teller"]`)
+    if (hub) inhalt = `<g data-hub${hub === true ? "" : `="${hub}"`}>${inhalt}</g>`;
     if (istSchieber) inhalt = `<g data-schieber>${inhalt}</g>`;
     if (clip) inhalt = `<g data-clip="1" clip-path="url(#${clip === true ? fensterId : clip})">${inhalt}</g>`;
     R.put({
       name: R.nameFor(name), piece, label: piece, move: MOVE[piece],
-      at: pos, pos, bias, gruppe: gr, clip, svg: inhalt, shapes, ...rest,
+      at: pos, pos, bias, gruppe: gr, clip, svg: inhalt, shapes, ...(variante ? { variante } : {}), ...rest,
     });
   }
-  return { R, rec: R.solid, put, gruppe };
+  return { R, rec: R.solid, put, gruppe, bauart };
 }
 
 /** What every cylinder page leaves unexplained on purpose in the audit. */

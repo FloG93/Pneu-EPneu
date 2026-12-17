@@ -35,6 +35,8 @@
 //   ST.pruefeBaugruppen(LEGENDE, STAGGER)   every part has a legend number, legend and order agree
 //   ST.ansicht({ W, H, ... })   KEYS, LIFT, VIEW0, VIEW1, MITTE
 //   ST.figur({ W, H, label })   the drawing; ST.ende({...})   report, --apart and --audit
+// A page with two variants of the part (figur/bauarten.mjs) puts the parts of a variant between `bauart("vz")` and `bauart(null)` of the
+// recorder; `anordnen`, `ansicht`, `figur` and `ende` then take `bauarten` (and `standard`) and treat the variants one by one.
 
 import * as k from "../.claude/skills/anatomy/kit/iso-kit.mjs";
 import * as G from "../.claude/skills/anatomy/kit/lathe.mjs";
@@ -43,6 +45,7 @@ import { tubePieces, tubeSvg } from "../.claude/skills/anatomy/kit/tube.mjs";
 import * as SCH from "./schnitt.mjs";
 import { STECKVERSCHRAUBUNG_G14 as G14 } from "./normteile.mjs";
 import * as EX from "./explode.mjs";
+import * as BA from "./bauarten.mjs";
 
 const TAU = Math.PI * 2;
 
@@ -424,7 +427,8 @@ export function schnittTeile({ P, MOVE, R, rec, put, gruppe, NT }) {
    * place the cut ones are.
    */
   function anordnen({ hintergrund = "gehaeuse.koerper", reihe = [], ganzStuecke = [] }) {
-    A.settle(R, P);
+    // two variants of a part lie in the same place and are never seen together: no drawing order is asked between them
+    A.settle(R, P, { skip: (a, b) => A.sameRun(a, b) || Boolean(a.variante && b.variante && a.variante !== b.variante) });
     const eintrag = (name) => R.items.find((it) => it.name === name);
     const unten = Math.min(...R.items.filter((it) => it.name !== hintergrund).map((it) => it.key));
     eintrag(hintergrund).key = unten - 1;
@@ -440,9 +444,12 @@ export function schnittTeile({ P, MOVE, R, rec, put, gruppe, NT }) {
    * `mitte` overrides where a number hangs (the housing's number on the left edge of its cut face, where
    * its label stands clear of the parts that left). The view with everything out is widened by `weite`
    * about its centre (same aspect ratio): vorbereiten measures the parts' places, not their extent.
+   * `bauarten` (names of the variants) lets a number hang only on a part that every variant shows.
    */
-  function ansicht({ W, H, mitte = {}, weite = 0.03 }) {
-    const { KEYS, LIFT, VIEW0, VIEW1: roh, MITTE } = EX.vorbereiten(R, P, MOVE, W, H);
+  function ansicht({ W, H, mitte = {}, weite = 0.03, bauarten = null }) {
+    const { KEYS, LIFT, VIEW0, VIEW1: roh, MITTE } = EX.vorbereiten(R, P, MOVE, W, H, bauarten ? { anker: BA.ankerAllerBauarten(R, bauarten) } : undefined);
+    // with variants: every number hangs on a place where each variant shows a part of its assembly (a number moved by `mitte` is measured in the browser)
+    if (bauarten) BA.nummernSichtbar(R, MITTE, bauarten, Object.keys(mitte));
     Object.assign(MITTE, mitte);
     const VIEW1 = (([x, y, w, h]) => [x - w * weite, y - h * weite, w * (1 + 2 * weite), h * (1 + 2 * weite)])(roh);
     return { KEYS, LIFT, VIEW0, VIEW1, MITTE };
@@ -452,23 +459,29 @@ export function schnittTeile({ P, MOVE, R, rec, put, gruppe, NT }) {
    * The drawing: every item in its group (a spring's group carries its x range as `data-feder`, for figur/normteile.mjs `FEDER_LAUFZEIT`),
    * and the empty layer the page puts the particles of the hoses in.
    */
-  function figur({ W, H, label }) {
+  function figur({ W, H, label, standard = null }) {
     return k.figureSvg({
       width: W,
       height: H,
       label,
       body: [
-        R.items.map((it) => `<g data-g="${it.gruppe}" data-piece="${it.piece}"${it.feder ? ` data-feder="${it.feder.join(" ")}"` : ""}>${it.svg}</g>`).join(""),
+        // a part of one variant carries it (`data-variante`) and starts hidden unless it is the `standard` one
+        R.items.map((it) => `<g data-g="${it.gruppe}" data-piece="${it.piece}"${it.feder ? ` data-feder="${it.feder.join(" ")}"` : ""}${BA.variantenAttribute(it, standard)}>${it.svg}</g>`).join(""),
         `<g class="luft" data-luftlage=""></g>`,
       ],
     });
   }
 
-  /** The report and the two checks: --apart (everything at the end of its way) and --audit. */
-  function ende({ ziel, mitte, view1, allow = [], crowd = [], cover = [] }) {
+  /**
+   * The report and the two checks: --apart (everything at the end of its way) and --audit. With `bauarten` (names of the
+   * variants that were drawn) each variant is checked on its own, with the parts that every variant shares: two variants lie in
+   * the same place and need no excuse in `allow` for it.
+   */
+  function ende({ ziel, mitte, view1, allow = [], crowd = [], cover = [], bauarten = null }) {
     console.log(`geschrieben: ${ziel}`);
     console.log(`Teile: ${R.items.length}, Körper: ${R.solids.length}, Rohre: ${R.tubes.length}`);
     console.log(`Nummern an: ${Object.keys(mitte).join(", ")}`);
+    if (bauarten) return BA.endeJeBauart({ R, P, MOVE, bauarten, view1, allow, crowd, cover });
     if (process.argv.includes("--apart")) {
       for (const shape of R.solids) shape.move = MOVE[shape.piece] ?? [0, 0, 0];
       const probleme = A.solidClearances(R.solids, { state: 1 });

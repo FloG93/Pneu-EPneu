@@ -14,8 +14,10 @@
 //   regler(html)            one slider as a unit that stays together when the bar wraps
 //   schaltzeichenBlock({ svg, text })   the companion block "Schaltzeichen" beside the card
 //   lebendSkript({...})     the live script as source (see below)
-//   seiteSchreiben({...})   page, style, file
+//   seiteSchreiben({...})   page, style, file (not with `--nur=<variant>`: a page of one variant only is not the page)
 //   CSS                     style rules every section page needs
+// A page with two variants of its part passes `bauarten: { standard, ids, legende }` to `lebendSkript` and adds figur/bauarten.mjs'
+// LAUFZEIT: it then defines `bauart`, `zeigeBauart`, `bauartStarten` and expects `seiteBauart(name)` from the page.
 //
 // The live script (`lebendSkript`) lays out, in this order: the constants, the elements, the
 // model files, figur/explode.mjs, figur/legende.mjs, figur/luft.mjs, the symbol runtimes,
@@ -51,6 +53,7 @@ import * as LEG from "./legende.mjs";
 import * as LU from "./luft.mjs";
 import { LAUFZEIT as BEDIENUNG_LAUFZEIT } from "./bedienung.mjs";
 import { SCHNITT_CSS } from "./normteile.mjs";
+import * as BA from "./bauarten.mjs";
 import { seite, knopf, hausBedienung, modulQuelle, zeitlupeSchieber, ZEITLUPE_LAUFZEIT } from "./seite.mjs";
 
 /** One slider as a unit with its label, so a bar that wraps on a phone keeps label, slider and value together. */
@@ -133,7 +136,7 @@ const runde = (v) => Math.round(v * 10) / 10;
  */
 export function lebendSkript({
   wurzel, P, MOVE, STAGGER, ansicht, LEGENDE, BAHNEN, SEITE_VON, ANZAHL, VORNE, SKALA, AUTO_TAKT, raumDeckung = 0.82,
-  modelle, symbole = [], konstanten = "", eigenes,
+  modelle, symbole = [], konstanten = "", eigenes, bauarten = null,
 }) {
   const { KEYS, LIFT, VIEW0, VIEW1, MITTE } = ansicht;
   return `
@@ -156,7 +159,7 @@ const VORNE = ${JSON.stringify(VORNE)};
 const SKALA = ${JSON.stringify(SKALA)};
 const AUTO_TAKT = ${AUTO_TAKT};    // s between two automatic steps
 const RAUM_DECKUNG = ${raumDeckung};    // how opaque the air in a room is
-${konstanten}
+${konstanten}${bauarten ? BA.bauartKonstanten(bauarten) : ""}
 
 const stage = document.querySelector(".iso-stage");
 const svg = stage.querySelector("svg");
@@ -173,7 +176,7 @@ ${LU.LAUFZEIT}
 ${symbole.join("\n")}
 ${BEDIENUNG_LAUFZEIT}
 ${ZEITLUPE_LAUFZEIT}
-${LAUFZEIT}
+${LAUFZEIT}${bauarten ? BA.LAUFZEIT : ""}
 ${eigenes}
 `;
 }
@@ -333,6 +336,8 @@ function figurStarten(eigenes) {
  * `seite()` of figur/seite.mjs. Default: "Bild 1", 1240 px wide, the aside labelled "Schaltzeichen".
  */
 export function seiteSchreiben({ ziel, css, legende, fig = "Bild 1", breite = 1240, beiFigurLabel = "Schaltzeichen", ...optionen }) {
+  // `--nur=<variant>` draws one variant for a look or a check: its page would lack the other one, so it is not written
+  if (process.argv.some((a) => a.startsWith("--nur="))) return;
   mkdirSync(dirname(ziel), { recursive: true });
   const html = seite({ fig, breite, beiFigurLabel, legende: LEG.knoepfe(legende), ...optionen }).replace("</style>", `${css}${SCHNITT_CSS}</style>`);
   writeFileSync(ziel, html);
