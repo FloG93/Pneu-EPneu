@@ -243,3 +243,19 @@ test("Anschlüsse aus einer Tabelle: Verschraubung und Schlauch je Anschluss, de
   for (const n of ["v1.gewinde", "v2.gewinde"]) assert.match(R.items.find((it) => it.name === n).svg, /^<g data-lage="schnitt">/);
   assert.match(R.items.find((it) => it.name === "v2.gewinde").svg, /data-raum="s2"/);
 });
+
+test("schnittLage: ein bewegtes Teil trägt seine beiden Lagen in der eigenen Bewegungsgruppe, ein ruhendes darum herum", () => {
+  const { ST, R, put, gruppe } = neu();
+  gruppe("teil");
+  put([10, 0, 10], "<path d=\"M0 0\"/>", [], { name: "teil.fest" });
+  put([20, 0, 10], "<path d=\"M1 1\"/>", [], { name: "teil.beweglich", hub: "schieber" });
+  put([30, 0, 10], "<path d=\"M2 2\"/>", [], { name: "teil.hubmarke", hub: true });
+  const schnitt = "<path d=\"M9 9\"/>";
+  for (const n of ["teil.fest", "teil.beweglich", "teil.hubmarke"]) ST.schnittLage(n, schnitt);
+  const svg = (n) => R.items.find((it) => it.name === n).svg;
+  // at rest: both layers, the section first, in the item's own group
+  assert.equal(svg("teil.fest"), `<g data-lage="schnitt">${schnitt}</g><g data-lage="ganz"><path d="M0 0"/></g>`);
+  // moving: the group of the move stays the outermost element, the layers sit inside it (so the section moves with the part)
+  assert.equal(svg("teil.beweglich"), `<g data-hub="schieber"><g data-lage="schnitt">${schnitt}</g><g data-lage="ganz"><path d="M1 1"/></g></g>`);
+  assert.equal(svg("teil.hubmarke"), `<g data-hub><g data-lage="schnitt">${schnitt}</g><g data-lage="ganz"><path d="M2 2"/></g></g>`);
+});

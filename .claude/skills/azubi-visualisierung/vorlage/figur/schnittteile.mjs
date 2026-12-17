@@ -367,7 +367,10 @@ export function schnittTeile({ P, MOVE, R, rec, put, gruppe, NT }) {
    */
   function schnittLage(traeger, schnittSvg) {
     const trager = R.items.find((it) => it.name === traeger);
-    trager.svg = `<g data-lage="schnitt">${schnittSvg}</g><g data-lage="ganz">${trager.svg}</g>`;
+    // a part that moves (`hub` of `put`) carries its layers inside its own group, so that the section moves with it
+    const hubGruppe = trager.svg.match(/^<g data-hub(?:="[^"]*")?>/);
+    const lagen = (innen) => `<g data-lage="schnitt">${schnittSvg}</g><g data-lage="ganz">${innen}</g>`;
+    trager.svg = hubGruppe ? `${hubGruppe[0]}${lagen(trager.svg.slice(hubGruppe[0].length, -"</g>".length))}</g>` : lagen(trager.svg);
   }
 
   /**
