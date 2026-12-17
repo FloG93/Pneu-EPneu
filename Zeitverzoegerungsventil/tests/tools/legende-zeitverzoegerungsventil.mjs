@@ -14,6 +14,7 @@ export const LEGENDE = [
   { nr: "01", piece: "nippel", name: "Stecknippel PK-3 mit Schlauchstücken (1, 2, 3, 12)",
     satz: "Unten am Plattenmodul sitzen vier Stecknippel für Kunststoffschlauch PK-3 (Katalog): 12 für das Signal, 1 für die Versorgung, 2 für den Ausgang und 3 für die Abluft. "
       + "Der Schlauch wird auf die Rippe des Nippels gesteckt; hier ist er nach wenigen Zentimetern abgeschnitten. "
+      + "Die vier Nippel bilden eine Baugruppe und tragen eine Nummer: Beim Zerlegen fahren sie gemeinsam nach unten, und die 01 zeigt auf einen davon. "
       + "Die Form der Nippel ist nachgezeichnet, die Maße sind geschätzt." },
   { nr: "02", piece: "schutzkappe", name: "Schutzkappe der Drossel",
     satz: "Die Schutzkappe deckt oben den Kopf der Einstellschraube ab (Katalog: Teil [3], Gewinde M10x1). Sie hält Schmutz fern und verhindert, dass die Zeit versehentlich verstellt wird. "
