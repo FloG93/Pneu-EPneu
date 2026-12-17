@@ -9,6 +9,7 @@ import {
   rueckschlagventilSymbol, RUECK_SYMBOL_CSS, RUECK_SYMBOL_LAUFZEIT,
   schnellentlueftungsSymbol, SCHNELL_SYMBOL_CSS, SCHNELL_SYMBOL_LAUFZEIT,
   zweidruckventilSymbol, ZWEIDRUCK_SYMBOL_CSS, ZWEIDRUCK_SYMBOL_LAUFZEIT,
+  zeitverzoegerungsSymbol, ZEIT_SYMBOL_CSS, ZEIT_SYMBOL_LAUFZEIT,
 } from "../schaltzeichen.mjs";
 
 test("5/2 hat zwei Felder mit je zwei Wegen", () => {
@@ -825,4 +826,160 @@ test("Das Zweidruckventil-Symbol ändert die anderen Symbole nicht: Ausgaben byt
   assert.equal(h(WECHSEL_SYMBOL_CSS + WECHSEL_SYMBOL_LAUFZEIT + RUECK_SYMBOL_CSS + RUECK_SYMBOL_LAUFZEIT), "1e5c622fd0cc9ec44ba6b5a3e9ef39576cb130df824a473e428c0b52e5b1d52d");
   assert.equal(h(schnellentlueftungsSymbol().svg), "b8ec46c7872e54451a1945ce014599a4ecd32072c2ab6dc18d56cd2fb2af130b");
   assert.equal(h(SCHNELL_SYMBOL_CSS + SCHNELL_SYMBOL_LAUFZEIT), "ca5a55bd00af33f0a061c7908d485eaf8d09d53565f56b1868185a154004b542");
+});
+
+// --- Zeitverzögerungsventil VZ / VZO (ISO 1219-1) ---------------------------
+// Drawn after the Festo function diagram (docs/superpowers/quellen/zeitventil/schaltzeichen-vz-vzo.png): in a housing rectangle
+// port 12, the adjustable throttle with a check valve in parallel, the reservoir (port 6), the pilot triangle and the 3/2 valve
+// with ports 2 (top), 1 and 3 (bottom) and the spring on the right. VZ: rest field 2 to 3, VZO: rest field 1 to 2.
+
+const zvsBauarten = ["vz", "vzo"];
+const zvsWerte = (svg, name) => [...svg.matchAll(new RegExp(` ${name}="([^"]*)"`, "g"))].map((m) => m[1]);
+
+test("Zeitverzögerungsventil: Gehäuse, Drossel mit Rückschlagventil, Speicher, Steuerdreieck, Wegeventil; Ziffern 12, 6, 2, 1, 3", () => {
+  for (const bauart of zvsBauarten) {
+    const { svg, breite, hoehe } = zeitverzoegerungsSymbol({ bauart });
+    assert.ok(!svg.includes("NaN"));
+    assert.match(svg, new RegExp(`viewBox="0 0 ${breite} ${hoehe}"`));
+    assert.match(svg, /role="img"/);
+    assert.match(svg, /aria-label="Schaltzeichen Zeitverzögerungsventil/);
+    assert.equal((svg.match(/class="sz-gehaeuse"/g) || []).length, 1, "ein Gehäuse");
+    assert.equal((svg.match(/class="sz-speicher"/g) || []).length, 1, "ein Speicher");
+    assert.deepEqual(zvsWerte(svg, "data-zweig").sort(), ["drossel", "rueckschlag"]);
+    assert.equal((svg.match(/data-art="steuerdreieck"/g) || []).length, 1);
+    assert.equal((svg.match(/data-feld="/g) || []).length, 2, "zwei Felder");
+    const texte = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]).sort();
+    assert.deepEqual(texte, ["1", "12", "2", "3", "6"].sort(), "keine Schrift außer den Anschlussziffern");
+  }
+});
+
+test("Zeitverzögerungsventil: VZ ist das 3/2-Ventil NC (Ruhe 2 → 3), VZO das NO (Ruhe 1 → 2); die Wege stimmen mit den Wegebeschreibungen", () => {
+  for (const [bauart, art] of [["vz", VENTIL_3_2_NC], ["vzo", VENTIL_3_2_NO]]) {
+    const { svg } = zeitverzoegerungsSymbol({ bauart });
+    const felder = svg.split('<g data-feld="').slice(1).map((t) => [...t.slice(0, t.indexOf('<g data-art')).matchAll(/data-weg="(\d)-(\d)"/g)].map((w) => [Number(w[1]), Number(w[2])]));
+    assert.deepEqual(felder, art.felder, `${bauart}: Wege je Feld`);
+    assert.match(svg, new RegExp(`data-bauart="${bauart}"`));
+  }
+  assert.throws(() => zeitverzoegerungsSymbol({ bauart: "os" }), /Unbekannte Bauart/);
+  assert.notEqual(zeitverzoegerungsSymbol({ bauart: "vz" }).svg, zeitverzoegerungsSymbol({ bauart: "vzo" }).svg);
+});
+
+test("Zeitverzögerungsventil: die Teile sitzen in Reihenfolge von links nach rechts (12, Drossel, Speicher, Dreieck, Ventil) auf einer Achse", () => {
+  const { svg } = zeitverzoegerungsSymbol({ feld: 60 });
+  const achse = Number(svg.match(/data-steuer-y="([\d.]+)"/)[1]);
+  const speicher = svg.match(/class="sz-speicher" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/).map(Number);
+  assert.ok(Math.abs(speicher[2] + speicher[4] / 2 - achse) < 0.02, "der Speicher sitzt auf der Achse der Steuerleitung");
+  const x0 = Number(svg.match(/data-steuer-x0="([\d.]+)"/)[1]);
+  assert.ok(Math.abs(x0 - (speicher[1] + speicher[3])) < 0.02, "die Steuerleitung beginnt am rechten Rand des Speichers");
+  const x1 = Number(svg.match(/data-steuer-x1="([\d.]+)"/)[1]);
+  assert.ok(x1 > x0 + 60 * 0.9, "bei betätigtem Ventil ist die Steuerleitung um ein Feld länger als in Ruhe");
+  // port 12 left of the reservoir, port 6 over the reservoir, the valve (with 2) right of it
+  const vx = Number(svg.match(/<g transform="translate\(([\d.]+) 0\)">/)[1]);
+  const xText = (nr) => Number(svg.match(new RegExp(`data-anschluss="${nr}"><text class="sz-text" x="([\\d.]+)"`))[1]);
+  assert.ok(xText(12) < xText(6) && xText(6) < x0 && x0 < vx + 60);
+  assert.ok(Math.abs(xText(6) - (speicher[1] + speicher[3] / 2)) < 0.02);
+});
+
+test("Zeitverzögerungsventil: alle Koordinaten liegen in der viewBox, auch mit dem Ventil in Ruhe und betätigt", () => {
+  for (const bauart of zvsBauarten) for (const feld of [44, 60, 90]) {
+    const { svg, breite, hoehe } = zeitverzoegerungsSymbol({ feld, bauart });
+    const vx = Number(svg.match(/<g transform="translate\(([\d.]+) 0\)">/)[1]);
+    const dy = Number(svg.match(/class="sz-drossel-block" transform="translate\(0 ([\d.]+)\)"/)[1]);
+    // the valve group and the throttle group have an offset; every path of the valve is checked with it
+    for (const m of svg.matchAll(/ d="([^"]+)"/g)) {
+      for (const p of m[1].matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)) {
+        const x = +p[1], y = +p[2];
+        assert.ok(x >= 0 && x <= breite && y >= 0 && y <= hoehe + dy, `${bauart} ${feld}: ${p[0]}`);
+      }
+    }
+    assert.ok(vx > 0 && vx < breite);
+    const gehaeuse = svg.match(/class="sz-gehaeuse" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/).map(Number);
+    assert.ok(gehaeuse[1] >= 0 && gehaeuse[1] + gehaeuse[3] <= breite && gehaeuse[2] + gehaeuse[4] <= hoehe, `${bauart} ${feld}: Gehäuse im Bild`);
+  }
+});
+
+// A stand-in for the DOM, as far as the runtime touches it: elements with attributes and classes, selected by attribute name.
+function zeitDom(svg) {
+  const klassen = () => { const set = new Set(); return { set, add: (c) => set.add(c), remove: (c) => set.delete(c) }; };
+  const el = (attrs) => ({ attrs: { ...attrs }, classList: klassen(),
+    getAttribute(n) { return this.attrs[n] ?? null; }, setAttribute(n, v) { this.attrs[n] = String(v); }, closest() { return null; } });
+  const wurzel = Object.fromEntries([...svg.match(/<svg[^>]*>/)[0].matchAll(/ (data-[a-z0-9-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  const alle = [];
+  const neu = (attrs) => { const e = el(attrs); alle.push(e); return e; };
+  for (const m of svg.matchAll(/<(?:g|path|rect)[^>]*>/g)) {
+    const attrs = Object.fromEntries([...m[0].matchAll(/ ([a-z-]+)(?:="([^"]*)")?/g)].map((a) => [a[1], a[2] ?? ""]));
+    if (["data-zteil", "data-zweig", "data-fuell", "data-steuerlinie", "data-felder", "data-weg"].some((k) => k in attrs) || attrs["data-art"] === "steuerdreieck") neu(attrs);
+  }
+  const passt = (e, sel) => {
+    const zt = sel.match(/^\[data-(zteil|zweig)="([a-z]+)"\]$/);
+    if (zt) return e.attrs[`data-${zt[1]}`] === zt[2];
+    if (sel === "[data-felder]") return "data-felder" in e.attrs;
+    if (sel === "[data-weg]") return "data-weg" in e.attrs;
+    if (sel === "[data-zteil]") return "data-zteil" in e.attrs;
+    if (sel === "[data-zweig]") return "data-zweig" in e.attrs;
+    if (sel === "[data-fuell]") return "data-fuell" in e.attrs;
+    if (sel === "[data-steuerlinie]") return "data-steuerlinie" in e.attrs;
+    if (sel === '[data-art="steuerdreieck"]') return e.attrs["data-art"] === "steuerdreieck";
+    throw new Error(`Selektor ${sel} kennt der Ersatz nicht`);
+  };
+  for (const e of alle) if ("data-weg" in e.attrs) e.closest = () => ({ getAttribute: () => (e.attrs["data-weg"] === "1-2" || e.attrs["data-weg"] === "2-1" ? e.feld ?? "0" : e.feld ?? "0") });
+  return { alle, getAttribute: (n) => wurzel[n] ?? null,
+    querySelector: (sel) => alle.find((e) => passt(e, sel)) ?? null, querySelectorAll: (sel) => alle.filter((e) => passt(e, sel)) };
+}
+const zeitStellen = () => new Function(`${SYMBOL_LAUFZEIT}\n${ZEIT_SYMBOL_LAUFZEIT}; return zeitSymbolStellen;`)();
+
+test("Zeitverzögerungsventil: Laufzeit füllt den Speicher von links, färbt die Teile nach Ton und zieht die Steuerleitung mit dem Feld", () => {
+  const { svg } = zeitverzoegerungsSymbol({ feld: 60 });
+  const el = zeitDom(svg);
+  const stellen = zeitStellen();
+  const num = (n) => Number(el.getAttribute(n));
+  const fuell = el.querySelector("[data-fuell]");
+  const linie = el.querySelector("[data-steuerlinie]");
+  const ton = (name) => [...el.querySelector(`[data-zteil="${name}"]`).classList.set].join(" ");
+  const tonOf = (e) => [...e.classList.set].join(" ");
+  stellen(el, { anteil: 0, offen: { a: 0, b: 1 }, fuell: 0 });
+  assert.equal(fuell.attrs.width, "0");
+  assert.equal(linie.attrs.d, `M${num("data-steuer-x0")} ${num("data-steuer-y")}L${num("data-steuer-x1") - 60} ${num("data-steuer-y")}`, "in Ruhe ist die Leitung ein Feld kürzer");
+  stellen(el, { anteil: 1, offen: { a: 1, b: 0 }, fuell: 1, zufuhr: "stark", drossel: "stark", speicher: "stark", steuer: "stark" });
+  assert.equal(Number(fuell.attrs.width), num("data-speicher-breite"));
+  assert.equal(linie.attrs.d, `M${num("data-steuer-x0")} ${num("data-steuer-y")}L${num("data-steuer-x1")} ${num("data-steuer-y")}`);
+  assert.equal(ton("zufuhr"), "stark"); assert.equal(ton("speicher"), "stark"); assert.equal(ton("steuer"), "stark");
+  assert.equal(tonOf(el.querySelector('[data-zweig="drossel"]')), "stark");
+  assert.equal(tonOf(el.querySelector('[data-zweig="rueckschlag"]')), "", "kein Ton, wenn kein Ton gegeben ist");
+  assert.equal(tonOf(el.querySelector('[data-art="steuerdreieck"]')), "stark");
+  stellen(el, { anteil: 0.5, fuell: 0.5, rueck: "blass", zufuhr: "blass", steuer: "blass" });
+  assert.equal(Number(fuell.attrs.width), Math.round(0.5 * num("data-speicher-breite") * 100) / 100);
+  assert.equal(tonOf(el.querySelector('[data-zweig="rueckschlag"]')), "blass");
+  assert.equal(tonOf(el.querySelector('[data-zweig="drossel"]')), "");
+  assert.equal(ton("speicher"), "");
+  assert.equal(linie.attrs.d, `M${num("data-steuer-x0")} ${num("data-steuer-y")}L${num("data-steuer-x1") - 30} ${num("data-steuer-y")}`);
+  // out of range is clamped, rubbish counts as 0, a missing state clears everything
+  stellen(el, { anteil: 5, fuell: 9 });
+  assert.equal(Number(fuell.attrs.width), num("data-speicher-breite"));
+  stellen(el, { anteil: Number.NaN, fuell: Number.NaN });
+  assert.equal(fuell.attrs.width, "0");
+  assert.doesNotThrow(() => stellen(el));
+  assert.equal(ton("zufuhr"), "");
+});
+
+test("Zeitverzögerungsventil: Laufzeit und Stil ohne Backtick, gültig, ohne Namensstoß mit den anderen Laufzeiten", () => {
+  assert.ok(!ZEIT_SYMBOL_LAUFZEIT.includes("`") && !ZEIT_SYMBOL_CSS.includes("`"));
+  assert.doesNotThrow(() => new Function(ZEIT_SYMBOL_LAUFZEIT));
+  const alle = [SYMBOL_LAUFZEIT, DROSSEL_SYMBOL_LAUFZEIT, WECHSEL_SYMBOL_LAUFZEIT, RUECK_SYMBOL_LAUFZEIT, SCHNELL_SYMBOL_LAUFZEIT, ZWEIDRUCK_SYMBOL_LAUFZEIT, ZEIT_SYMBOL_LAUFZEIT].join("\n");
+  assert.doesNotThrow(() => new Function(alle));
+  const namen = [...alle.matchAll(/^function ([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+  assert.deepEqual(namen.filter((n, i) => namen.indexOf(n) !== i), [], "eine Funktion zweimal im selben Skript würde die erste still ersetzen");
+});
+
+test("Das Zeitverzögerungs-Symbol und die neue Betätigung ändern die anderen Symbole nicht: Ausgaben byte-gleich", async () => {
+  const { createHash } = await import("node:crypto");
+  const h = (s) => createHash("sha256").update(s).digest("hex");
+  assert.equal(h(wegeventilSymbol(VENTIL_5_2, { rechts: "pneumatisch" }).svg), "c2fcb84e3708513d8c3ada3bf24d3f59976e9742d8d2fc920f7c7101bad30101");
+  assert.equal(h(wegeventilSymbol(VENTIL_5_2, { links: "taster", rechts: "feder", feld: 90 }).svg), "0837c2a2338db03fcb7caea7fcd058293ae1fc7db8d405fc96bfdb3cbf2d7af6");
+  assert.equal(h(wegeventilSymbol(VENTIL_3_2_NO).svg), "71676cac767375e535260c7131341e57834498535cce9450a6496f6f8a565355");
+  assert.equal(h(wegeventilSymbol(VENTIL_3_2_NO, { feld: 90, links: "taster", rechts: "pneumatisch" }).svg), "5777ed027bf509064ad4900bc4541e63dde107a5c64b8410bc602d150f69b03a");
+  assert.equal(h(drosselRueckschlagSymbol({ feder: false, feld: 90 }).svg), "34d9394e4f1a3dde1d7d3027d4a1127c5199564ef82af6e9f3b5031713564c0e");
+  assert.equal(h(zweidruckventilSymbol().svg), "38c21ac9972c0a6755b2af81d4fba7cdb476deb72d4e9a597ff15b91ec7d11d1");
+  assert.equal(h([SYMBOL_CSS, SYMBOL_LAUFZEIT, DROSSEL_SYMBOL_CSS, DROSSEL_SYMBOL_LAUFZEIT, WECHSEL_SYMBOL_CSS, WECHSEL_SYMBOL_LAUFZEIT, RUECK_SYMBOL_CSS, RUECK_SYMBOL_LAUFZEIT,
+    SCHNELL_SYMBOL_CSS, SCHNELL_SYMBOL_LAUFZEIT, ZWEIDRUCK_SYMBOL_CSS, ZWEIDRUCK_SYMBOL_LAUFZEIT].join("")), "2f93e809efbc22b8d9eb738fbab2528d13f87999c4462a2a5a2a4a8a6bf94fbc");
 });

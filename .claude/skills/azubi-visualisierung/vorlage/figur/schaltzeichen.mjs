@@ -100,6 +100,15 @@ function betaetigung(seite, art, xKante, yMitte, f, nummer) {
       + `M${zahl(xe)} ${zahl(yMitte - rad)}A${zahl(rad)} ${zahl(rad)} 0 0 ${r > 0 ? 1 : 0} ${zahl(xe)} ${zahl(yMitte + rad)}Z`;
     return `<g ${attr}><path d="${d}" fill="none" stroke="currentColor" stroke-width="${STRICH}" stroke-linejoin="round"/></g>`;
   }
+  if (art === "steuerdreieck") {
+    // Pilot signal that comes from a line of the circuit (time delay valve): a short stub out of the field, an open triangle
+    // pointing at the field, then a solid line out. The page's runtime joins that line to the circuit, so it has no number.
+    const spitzeX = xKante + r * f * 0.14, basis = spitzeX + r * f * 0.24, hb = f * 0.12;
+    const d = `M${zahl(xKante)} ${zahl(yMitte)}L${zahl(spitzeX)} ${zahl(yMitte)}`
+      + `M${zahl(spitzeX)} ${zahl(yMitte)}L${zahl(basis)} ${zahl(yMitte - hb)}L${zahl(basis)} ${zahl(yMitte + hb)}Z`
+      + `M${zahl(basis)} ${zahl(yMitte)}L${zahl(xKante + r * lang)} ${zahl(yMitte)}`;
+    return `<g ${attr}><path d="${d}" fill="none" stroke="currentColor" stroke-width="${STRICH}" stroke-linejoin="miter"/></g>`;
+  }
   // Pneumatic: a filled triangle pointing at the field, a dashed pilot line out.
   const tl = f * 0.2, tb = f * 0.1;
   const tri = `M${zahl(xKante)} ${zahl(yMitte)}L${zahl(xKante + r * tl)} ${zahl(yMitte - tb)}L${zahl(xKante + r * tl)} ${zahl(yMitte + tb)}Z`;
@@ -737,6 +746,123 @@ function zweidruckSymbolStellen(svgEl, zustand) {
     t.classList.remove("blass");
     var ton = zustand && zustand[name];
     if (ton === "stark" || ton === "blass") t.classList.add(ton);
+  }
+}
+`;
+
+/**
+ * The symbol of the time delay valves VZ (on-delay) and VZO (off-delay), drawn after the Festo function diagram: inside a housing
+ * rectangle the adjustable throttle with a check valve in parallel (the lip of the throttle check valve, no spring) from port 12
+ * to the reservoir (port 6, closed by a cap), then the control triangle and a 3/2 valve. The valve is `VENTIL_3_2_NC` (VZ: rest =
+ * 2 vented) or `VENTIL_3_2_NO` (VZO: rest = 1 to 2 open), pilot on the left, spring on the right. The throttle block is
+ * `drosselRueckschlagSymbol`, the valve is `wegeventilSymbol`: this function only places them, so each stays what its own
+ * tests say. `feld` is the edge of a valve field in px; the throttle block is drawn at 0,65 of it.
+ * Parts for the runtime (see ZEIT_SYMBOL_LAUFZEIT): `data-zweig` = "drossel" / "rueckschlag" (the two branches), `data-zteil` =
+ * "zufuhr" (the stub of port 12), "speicher" (line to the reservoir and port 6) and "steuer" (the line from the reservoir to the
+ * triangle, which the runtime stretches as the row of fields slides), `data-fuell` (the rectangle that shows the reservoir's
+ * pressure from the left) and the valve's own `data-felder` / `data-weg`. At rest the position of the valve is field 0 over the
+ * ports (the actuated one) until the runtime has been called.
+ */
+export function zeitverzoegerungsSymbol({ feld = 60, bauart = "vz" } = {}) {
+  if (bauart !== "vz" && bauart !== "vzo") throw new Error(`Unbekannte Bauart ${bauart}`);
+  const f = feld;
+  const q = (v) => Math.round(v * 100) / 100;      // every placed number is rounded once, so that the runtime redraws the same picture
+  const art = { ...(bauart === "vz" ? VENTIL_3_2_NC : VENTIL_3_2_NO), steuer: [null, null] };
+  const fd = q(f * 0.65);                          // scale of the throttle block
+  const rand = 4, tH = f * 0.2, lang = f * 0.8;
+  const strich = `fill="none" stroke="currentColor" stroke-width="${STRICH}"`;
+  const innen = (svg) => svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>"));
+
+  // The valve at the origin: its own symbol with the pilot triangle on the left.
+  const ventil = wegeventilSymbol(art, { links: "steuerdreieck", rechts: "feder", feld: f });
+  const x0v = rand + f + lang;                                      // field 0 over the ports, as wegeventilSymbol places it
+  const yObenV = rand + tH + 2 + f / 3;                             // top edge of a field
+  const yA = q(yObenV + f / 2);                                     // the axis of the circuit: the middle of the valve
+  // The throttle block, moved down so that its throttle line lies on the axis.
+  const drossel = drosselRueckschlagSymbol({ feld: fd, feder: false });
+  const dyD = q(yA - (rand + 0.3 * fd));
+  const xL = q(rand + 0.5 * fd), xR = q(xL + 1.8 * fd);             // the two junctions of the throttle block (its own geometry)
+  const roh = innen(drossel.svg).replace(/<g data-anschluss="[12]">.*?<\/g>/g, "").replaceAll('data-weg="', 'data-zweig="');
+  // The reservoir.
+  const resL = q(xR + f * 0.3), resB = q(f * 1.1), resH = q(f * 0.5), resR = q(resL + resB);
+  const resOben = q(yA - resH / 2), resMitte = q(resL + resB / 2);
+  // The valve to the right of it: at rest (row shifted left by one field) the pilot line is still `f * 0.25` long.
+  const vx = q(resR + f * 0.25 - rand);
+  const x1 = q(vx + x0v - lang);                                    // the pilot line ends here while the valve is actuated
+  const gTop = q(yObenV - f * 0.13), gUnten = q(yObenV + f + f * 0.2);  // housing top and bottom
+  const gL = q(xL - f * 0.3), gR = q(vx + ventil.breite);
+  const stummelOben = q(yObenV - f / 3), tText = q(stummelOben - 2);
+  const dot = (x) => `<circle class="sz-knoten-punkt" cx="${zahl(x)}" cy="${zahl(yA)}" r="${zahl(f * 0.04)}" fill="currentColor"/>`;
+  const text = (nr, x) => `<g data-anschluss="${nr}"><text class="sz-text" x="${zahl(x)}" y="${zahl(tText)}" text-anchor="middle" font-size="${zahl(tH)}" fill="currentColor">${nr}</text></g>`;
+
+  const gehaeuse = `<rect class="sz-gehaeuse" x="${zahl(gL)}" y="${zahl(gTop)}" width="${zahl(gR - gL)}" height="${zahl(gUnten - gTop)}" fill="none" stroke="currentColor" stroke-width="${STRICH * 0.7}"/>`;
+  const zufuhr = `<g data-zteil="zufuhr" class="sz-zteil"><path d="M${zahl(xL)} ${zahl(stummelOben)}L${zahl(xL)} ${zahl(yA)}" ${strich}/></g>`;
+  const speicher = `<g data-zteil="speicher" class="sz-zteil"><path d="M${zahl(xR)} ${zahl(yA)}L${zahl(resL)} ${zahl(yA)}M${zahl(resMitte)} ${zahl(stummelOben)}L${zahl(resMitte)} ${zahl(resOben)}" ${strich}/></g>`;
+  const steuer = `<g data-zteil="steuer" class="sz-zteil"><path data-steuerlinie d="M${zahl(resR)} ${zahl(yA)}L${zahl(x1)} ${zahl(yA)}" ${strich}/></g>`;
+  const wand = `<rect class="sz-speicher" x="${zahl(resL)}" y="${zahl(resOben)}" width="${zahl(resB)}" height="${zahl(resH)}" rx="${zahl(resH / 2)}" ${strich}/>`;
+  const fuell = `<clipPath id="sz-zv-speicher"><rect x="${zahl(resL)}" y="${zahl(resOben)}" width="${zahl(resB)}" height="${zahl(resH)}" rx="${zahl(resH / 2)}"/></clipPath>`
+    + `<rect class="sz-fuell" data-fuell clip-path="url(#sz-zv-speicher)" x="${zahl(resL)}" y="${zahl(resOben)}" width="0" height="${zahl(resH)}"/>`;
+
+  const breite = Math.ceil(gR + rand);
+  const hoehe = ventil.hoehe;
+  const name = bauart === "vz" ? "VZ, einschaltverzögert" : "VZO, ausschaltverzögert";
+  const beschr = `Schaltzeichen Zeitverzögerungsventil ${name}: in einem Gehäuse von Anschluss 12 eine einstellbare Drossel mit parallelem Rückschlagventil in einen Druckluftspeicher mit Anschluss 6, dahinter ein Steuerdreieck auf ein 3/2-Wegeventil mit Feder, ${bauart === "vz" ? "in Ruhe gesperrt (2 entlüftet über 3)" : "in Ruhe durchgeschaltet (1 nach 2)"}`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" class="sz-symbol" viewBox="0 0 ${breite} ${hoehe}" width="${breite}" height="${hoehe}" role="img" aria-label="${beschr}" `
+    + `data-bauart="${bauart}" data-feldbreite="${f}" data-steuer-x1="${zahl(x1)}" data-steuer-x0="${zahl(resR)}" data-steuer-y="${zahl(yA)}" data-speicher-breite="${zahl(resB)}" color="currentColor">`
+    + `<defs>${fuell.slice(0, fuell.indexOf("</clipPath>") + 11)}</defs>`
+    + gehaeuse
+    + `<g class="sz-drossel-block" transform="translate(0 ${zahl(dyD)})">${roh}</g>`
+    + fuell.slice(fuell.indexOf("</clipPath>") + 11) + wand + zufuhr + speicher + steuer + dot(xL) + dot(xR)
+    + `<g transform="translate(${zahl(vx)} 0)">${innen(ventil.svg)}</g>`
+    + text(12, xL) + text(6, resMitte)
+    + "</svg>";
+  return { svg, breite, hoehe };
+}
+
+/** Styles for the time delay valve symbol; add to SYMBOL_CSS (and DROSSEL_SYMBOL_CSS, if the page has it) on the page. */
+export const ZEIT_SYMBOL_CSS = `
+.sz-symbol .sz-zteil, .sz-symbol .sz-zweig { color: var(--sz-strich, currentColor); }
+.sz-symbol .sz-zteil.stark, .sz-symbol .sz-zweig.stark, .sz-symbol .sz-betaetigung.stark { color: var(--sz-stark, #123f87); }
+.sz-symbol .sz-zteil.blass, .sz-symbol .sz-zweig.blass, .sz-symbol .sz-betaetigung.blass { color: var(--sz-blass, #5a8cbf); }
+.sz-symbol .sz-fuell { fill: var(--sz-stark, #123f87); fill-opacity: 0.55; stroke: none; }
+.sz-symbol .sz-knoten-punkt { fill: var(--sz-strich, currentColor); }
+`;
+
+/**
+ * Runtime, inlined as a classic script; it needs SYMBOL_LAUFZEIT (it calls `symbolStellen`) and runs on the symbol above.
+ * `zeitSymbolStellen(svgEl, zustand)` with `zustand` = { anteil, offen, fuell, zufuhr, drossel, rueck, speicher, steuer }:
+ * `anteil` and `offen` go to `symbolStellen` unchanged (slide of the valve's row of fields and colouring of its open paths: 1 =
+ * field 0 over the ports, 0 = field 1); `fuell` 0…1 is how far the reservoir is filled from the left; the five tones are "stark",
+ * "blass" or nothing for the ink colour. `steuer` colours the line to the triangle and the triangle itself; that line is drawn again
+ * from the reservoir to the triangle at every call, because the triangle slides with the row.
+ */
+export const ZEIT_SYMBOL_LAUFZEIT = String.raw`
+function zeitSymbolStellen(svgEl, zustand) {
+  var z = zustand || {};
+  symbolStellen(svgEl, z.anteil, z.offen);
+  var num = function (n) { return Number(svgEl.getAttribute(n)) || 0; };
+  var ton = function (el, name) {
+    el.classList.remove("stark");
+    el.classList.remove("blass");
+    var t = z[name];
+    if (t === "stark" || t === "blass") el.classList.add(t);
+  };
+  var teile = svgEl.querySelectorAll("[data-zteil]");
+  for (var i = 0; i < teile.length; i += 1) ton(teile[i], teile[i].getAttribute("data-zteil"));
+  var zweige = svgEl.querySelectorAll("[data-zweig]");
+  for (var j = 0; j < zweige.length; j += 1) ton(zweige[j], zweige[j].getAttribute("data-zweig") === "drossel" ? "drossel" : "rueck");
+  var dreieck = svgEl.querySelector('[data-art="steuerdreieck"]');
+  if (dreieck) ton(dreieck, "steuer");
+  var f = Number(z.fuell);
+  f = f > 1 ? 1 : f >= 0 ? f : 0;                 // also catches a value that is not a number
+  var fuell = svgEl.querySelector("[data-fuell]");
+  if (fuell) fuell.setAttribute("width", String(Math.round(f * num("data-speicher-breite") * 100) / 100));
+  var t = Number(z.anteil);
+  t = t > 1 ? 1 : t >= 0 ? t : 0;
+  var linie = svgEl.querySelector("[data-steuerlinie]");
+  if (linie) {
+    var x1 = Math.round((num("data-steuer-x1") - (1 - t) * num("data-feldbreite")) * 100) / 100;
+    linie.setAttribute("d", "M" + num("data-steuer-x0") + " " + num("data-steuer-y") + "L" + x1 + " " + num("data-steuer-y"));
   }
 }
 `;

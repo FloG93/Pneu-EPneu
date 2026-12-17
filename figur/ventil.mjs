@@ -73,7 +73,7 @@ export function ventilWege(art) {
 }
 
 /** Opening of field `i` out of wegeOffen's { a, b }: field 0 = a, field 1 = b. */
-function ventilFeldOffen(o, i) {
+export function ventilFeldOffen(o, i) {
   return i === 0 ? o.a : i === 1 ? o.b : 0;
 }
 
