@@ -26,6 +26,13 @@
 //        push-in fitting D = { gewinde, sechskant, rS, koerper, rK, ring, rR };
 //        ort([a, b]) gives the middle of a range along the axis; with D.muffe = { rIn } the
 //        range `gewinde` is a plain sleeve of the outer radius rGewinde for an external thread
+//   NT.stecknippel(F, D, gr, name, ort, rStummel)
+//        plug-in nipple for a hose, as the plate modules carry it: an insert in the port's bore, a collar, a short barbed nipple;
+//        D = STECKNIPPEL_PK3.masse (insert, collar and nipple ranges and radii along the port axis)
+//   NT.einstellschraube(F, D, gr, name, ort, extra)
+//        adjusting screw with a needle tip (F's origin is the tip, s along the screw): thread, collar, slotted head; D = EINSTELLSCHRAUBE
+//   NT.schutzkappe(F, D, gr, name, ort, extra)   (extra is merged into the options of put, e.g. { hub: true })
+//        the protective cap over the screw's head; D = SCHUTZKAPPE
 //   NT.schalldaempfer(F, D, nr, ort, rGewinde)
 //        silencer D = { gewinde, sechskant, rS, hals, rH, sinter, rD, kuppe }
 //   NT.druckfeder(F, fa, fb, feder)      coil of a compression spring as one
@@ -153,6 +160,40 @@ function steckverschraubungSkaliert(basis, faktor, gewinde) {
 /** The compact push-in fitting G1/8 (ZK-1/8-B: 1/8 inch ports): the G1/4 one scaled by 0,74, threaded stub 8 mm. */
 export const STECKVERSCHRAUBUNG_G18_KURZ = steckverschraubungSkaliert(STECKVERSCHRAUBUNG_G14_KURZ, 0.74, 8);
 
+/**
+ * The plug-in nipple for plastic hose PK-3 (Festo plate modules): a short insert that sits in the port's bore (Ø 4,4, the catalogue's D1), a
+ * collar on the face, a barbed nipple the hose is pushed onto. `art` tells `schnittTeile.anschluesse` which drawing to use; the hose
+ * (Ø 3 outside, Ø 2 inside, PK-3) starts at `schlauchStart` and is cut off `schlauchLaenge` further. Annahme: the insert's and the nipple's
+ * sizes are estimated from the catalogue's picture (page 5), the same on every page.
+ */
+export const STECKNIPPEL_PK3 = {
+  art: "stecknippel",
+  rPort: 2.2, rStummel: 2.1, rSchlauch: 1.5, rSchlauchInnen: 1, schlauchLaenge: 9, schlauchStart: 3.2,
+  masse: { einsatz: [-3.5, 0], bund: [0, 1], rB: 3, nippel: [1, 3.2], rN: 1, rippe: [2.2, 3.2], rR: 1.5 },
+  schnitt: [
+    [[-3.5, 0], 0.7, 2.1, 1],                       // the insert, in the port's bore
+    [[0, 1], 0.7, 3, -1],                           // the collar
+    [[1, 3.2], 0.7, 1, 1],                          // the nipple's wall
+  ],
+};
+
+/**
+ * The adjusting screw of the throttle (a needle valve): a needle tip, a thread, a collar over the housing's face and a slotted head.
+ * `profil` is (s, r) from the tip (s = 0) to the end of the thread at s = `flaeche` where the housing's face lies; the collar and the head stand
+ * above it. Annahme: the sizes are estimated (the catalogue shows only the cap, page 5: D3 M10×1 is the cap's thread).
+ */
+export const EINSTELLSCHRAUBE = {
+  flaeche: 17.2,
+  profil: [[0, 0.3], [3.7, 1.4], [9.2, 1.4], [9.2, 2.4], [17.2, 2.4]],
+  gewinde: [9.8, 17.2], rGewinde: 2.4,
+  bund: [17.2, 18.4], rBund: 3.4,
+  kopf: [18.4, 23.2], rKopf: 2.4,
+  schlitz: 0.4,
+};
+
+/** The protective cap that closes the screw's head: a cup, outer radius `rAussen`, wall `wand`, its mouth on the housing's face (s = `s0`). Annahme: sizes estimated, the catalogue shows it only in its section picture. */
+export const SCHUTZKAPPE = { s0: 17.2, s1: 25.7, rAussen: 5.0, wand: 0.7, decke: 1.2 };
+
 export function normteile({ P, rec, put, gruppe }) {
   const at = (p) => k.iso(p, P);
   const V = G.viewOf(P);
@@ -203,6 +244,56 @@ export function normteile({ P, rec, put, gruppe }) {
       rec(A.disc(F, D.koerper[0], D.koerper[1], D.rK, { name: `${name}.koerper` })),
       rec(A.disc(F, D.ring[0], D.ring[1], D.rR, { name: `${name}.ring` })),
     ], { name: `${name}.koerper` });
+  }
+
+  /** The plug-in nipple of a plate module: insert in the bore, collar, barbed nipple (the hose is pushed onto the barb, which the cut of the hose shows). */
+  function stecknippel(F, D, gr, name, ort, rStummel) {
+    gruppe(gr);
+    put(ort(D.einsatz), gewinde(F, D.einsatz[0], D.einsatz[1], rStummel),
+      [rec(A.disc(F, D.einsatz[0], D.einsatz[1], rStummel, { name: `${name}.gewinde` }))], { name: `${name}.gewinde` });
+    put(ort([D.bund[0], D.nippel[1]]), [
+      SV(G.disc(D.bund[0], D.bund[1], D.rB, F, P), { tone: "hi" }),
+      SV(G.disc(D.nippel[0], D.nippel[1], D.rN, F, P), { tone: "mid" }),
+      SV(G.disc(D.rippe[0], D.rippe[1], D.rR, F, P), { tone: "hi" }),
+      L(G.circleOf(F, D.nippel[1], D.rN - 0.45, P), { tone: "faint" }),
+    ].join(""), [
+      rec(A.disc(F, D.bund[0], D.bund[1], D.rB, { name: `${name}.koerper` })),
+      rec(A.disc(F, D.nippel[0], D.rippe[0], D.rN, { name: `${name}.nippel` })),
+      rec(A.disc(F, D.rippe[0], D.rippe[1], D.rR, { name: `${name}.rippe` })),
+    ], { name: `${name}.koerper` });
+  }
+
+  /** The needle screw whole: the needle with its thread, the collar and the slotted head; F's origin is the tip, s runs along the screw. */
+  function einstellschraube(F, D, gr, name, ort, extra = {}) {
+    gruppe(gr);
+    const ringe = [];
+    for (let s = D.gewinde[0] + 0.7; s < D.gewinde[1] - 0.4; s += 1) ringe.push(G.arcOf(F, s, D.rGewinde, P));
+    const kopfEnde = D.kopf[1];
+    const a = G.pointOf(F, kopfEnde, D.rKopf * 0.9, 0), b = G.pointOf(F, kopfEnde, D.rKopf * 0.9, Math.PI);
+    const schlitz = `M${k.iso(a, P).map((v) => v.toFixed(1)).join(" ")}L${k.iso(b, P).map((v) => v.toFixed(1)).join(" ")}`;
+    put(ort([0, kopfEnde]), [
+      SV(G.solidOf(D.profil, F, P), { tone: "mid", inner: L(ringe.join(""), { tone: "faint" }) }),
+      SV(G.disc(D.bund[0], D.bund[1], D.rBund, F, P), { tone: "hi" }),
+      SV(G.disc(D.kopf[0], D.kopf[1], D.rKopf, F, P), { tone: "hi" }),
+      L(schlitz, { tone: "mid" }),
+    ].join(""), [
+      rec(A.solid(F, D.profil, { name: `${name}.zapfen` })),
+      rec(A.disc(F, D.bund[0], D.bund[1], D.rBund, { name: `${name}.bund` })),
+      rec(A.disc(F, D.kopf[0], D.kopf[1], D.rKopf, { name: `${name}.kopf` })),
+    ], { name: `${name}.zapfen`, ...extra });
+  }
+
+  /** The protective cap whole: a closed cup seen from outside, a ring of ribs near its top. */
+  function schutzkappe(F, D, gr, name, ort, extra = {}) {
+    gruppe(gr);
+    put(ort([D.s0, D.s1]), [
+      SV(G.disc(D.s0, D.s1, D.rAussen, F, P), { tone: "hi" }),
+      L(G.circleOf(F, D.s1 - D.decke, D.rAussen, P), { tone: "faint" }),
+      L(G.circleOf(F, D.s0 + 0.9, D.rAussen, P), { tone: "faint" }),
+    ].join(""), [
+      rec(A.ring(F, D.s0, D.s1 - D.decke, D.rAussen - D.wand, D.rAussen, { name: `${name}.wand` })),
+      rec(A.disc(F, D.s1 - D.decke, D.s1, D.rAussen, { name: `${name}.decke` })),
+    ], { name: `${name}.wand`, ...extra });
   }
 
   /** Threaded stub, hexagon, neck and a sintered-bronze body with a dome. */
@@ -262,7 +353,7 @@ export function normteile({ P, rec, put, gruppe }) {
     return { hinten: draht.filter((t) => !vorn(t)).map(stueck), vorn: draht.filter(vorn).map(stueck) };
   }
 
-  return { flach, schnitt, schraubenkopf, gewinde, verschraubung, schalldaempfer, druckfeder };
+  return { flach, schnitt, schraubenkopf, gewinde, verschraubung, stecknippel, einstellschraube, schutzkappe, schalldaempfer, druckfeder };
 }
 
 /**

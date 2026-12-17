@@ -160,7 +160,7 @@ export const BAUART_HILFEN = String.raw`
 export const LAUFZEIT = String.raw`
 // --- Variants: the parts, symbols and buttons of one variant are shown, those of the others hidden ----------
 let bauart = BAUART_STANDARD;
-const bauartKnoepfe = Array.from(document.querySelectorAll("[data-bauart]"));
+const bauartKnoepfe = Array.from(document.querySelectorAll("button[data-bauart]"));
 // What the variant changes without drawing: what is shown, the legend's texts, the page's model (seiteBauart).
 function bauartSetzen(name) {
   bauart = name;

@@ -334,7 +334,7 @@ export function schnittTeile({ P, MOVE, R, rec, put, gruppe, NT }) {
    *   schlauch { s: [s0, s1], rIn, rAus }  the hose stub; default: the standard one, `schlauchLaenge` long
    *   traeger  name of the fitting's first item
    */
-  function anschlussSchnitt({ streifen, hohl, raum, traeger, bezeichnung = null, fitting = G14, teile = fitting.schnitt, schlauchLaenge = fitting.schlauchLaenge, schlauch = { s: [fitting.masse.ring[1], fitting.masse.ring[1] + schlauchLaenge], rIn: fitting.rSchlauchInnen, rAus: fitting.rSchlauch } }) {
+  function anschlussSchnitt({ streifen, hohl, raum, traeger, bezeichnung = null, fitting = G14, teile = fitting.schnitt, schlauchLaenge = fitting.schlauchLaenge, schlauch = { s: [fitting.schlauchStart ?? fitting.masse.ring[1], (fitting.schlauchStart ?? fitting.masse.ring[1]) + schlauchLaenge], rIn: fitting.rSchlauchInnen, rAus: fitting.rSchlauch } }) {
     const b = hohl[0];
     const flaechen = [`<g data-hohl="">${hohlraum(hohl)}`, `<path class="kammer" data-raum="${raum}" fill="none" d="${ring3([[b[0], 0, b[2]], [b[1], 0, b[2]], [b[1], 0, b[3]], [b[0], 0, b[3]]])}"/></g>`];
     const linien = [];
@@ -383,8 +383,10 @@ export function schnittTeile({ P, MOVE, R, rec, put, gruppe, NT }) {
     const rahmenVon = (p) => (p.aus[2] !== 0
       ? G.frameOf(p.flaeche, p.aus, [1, 0, 0], [0, 1, 0])
       : G.frameOf(p.flaeche, p.aus, [0, 1, 0], [0, 0, 1]));
+    // `fitting.art` "stecknippel" draws the plug-in nipple of normteile.mjs instead of the push-in fitting
+    const zeichne = fitting.art === "stecknippel" ? NT.stecknippel : NT.verschraubung;
     for (const p of ports) {
-      NT.verschraubung(rahmenVon(p), fitting.masse, p.gruppe, p.name, (rng) => anschlussPunkt(p, (rng[0] + rng[1]) / 2), fitting.rStummel);
+      zeichne(rahmenVon(p), fitting.masse, p.gruppe, p.name, (rng) => anschlussPunkt(p, (rng[0] + rng[1]) / 2), fitting.rStummel);
     }
     const nachNr = Object.fromEntries(ports.map((p) => [p.nr, p]));
     schlaeuche(wege, { radius: fitting.rSchlauch, innen: fitting.rSchlauchInnen, piece: (nr) => nachNr[nr].schlauchGruppe ?? "leitung" });
@@ -400,8 +402,8 @@ export function schnittTeile({ P, MOVE, R, rec, put, gruppe, NT }) {
         hohl: p.hohl, raum: p.raum, fitting, schlauchLaenge, traeger: `${p.name}.gewinde`,
         bezeichnung: p.bezeichnung ? {
           text: p.bezeichnung,
-          punkt: anschlussPunkt(p, fitting.masse.ring[1] + schlauchLaenge),
-          vorn: anschlussPunkt(p, fitting.masse.ring[1] + schlauchLaenge + 1),
+          punkt: anschlussPunkt(p, (fitting.schlauchStart ?? fitting.masse.ring[1]) + schlauchLaenge),
+          vorn: anschlussPunkt(p, (fitting.schlauchStart ?? fitting.masse.ring[1]) + schlauchLaenge + 1),
         } : null,
       });
     }

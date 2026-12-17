@@ -2,7 +2,7 @@
 // pages rely on, without a browser.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hermite, stummel, federPruefen, normteile, sechskant } from "../normteile.mjs";
+import { hermite, stummel, federPruefen, normteile, sechskant, STECKNIPPEL_PK3, EINSTELLSCHRAUBE, SCHUTZKAPPE } from "../normteile.mjs";
 import { LAUFZEIT } from "../bedienung.mjs";
 import * as k from "../../.claude/skills/anatomy/kit/iso-kit.mjs";
 import * as G from "../../.claude/skills/anatomy/kit/lathe.mjs";
@@ -153,4 +153,23 @@ test("Steckverschraubung G1/8: die kompakte G1/4 um 0,74 verkleinert, das G1/4-M
   // smaller than the G1/4 fitting everywhere
   assert.ok(S.masse.ring[1] < K.masse.ring[1] && S.masse.rS < K.masse.rS && S.masse.rK < K.masse.rK && S.masse.rR < K.masse.rR);
   assert.equal(S.schlauchLaenge, K.schlauchLaenge, "das Schlauchstück behält seine Länge");
+});
+
+test("Stecknippel, Einstellschraube und Schutzkappe: Namen, Körper und der Hub-Zusatz kommen an", () => {
+  const P = k.fitProjection([[-20, -10, 0], [20, 10, 40]], 900, 800, { pad: 40, azimuth: 38, elevation: 34 });
+  const items = [];
+  const NT = normteile({ P, rec: (s) => s, put: (pos, svg, shapes, extra) => items.push({ svg, shapes, extra }), gruppe: () => {} });
+  const F = G.frameOf([0, 0, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0]);
+  const ort = ([a, b]) => [0, 0, (a + b) / 2];
+  NT.stecknippel(F, STECKNIPPEL_PK3.masse, "n", "n12", ort, 2.1);
+  NT.einstellschraube(F, EINSTELLSCHRAUBE, "e", "e", ort, { hub: true });
+  NT.schutzkappe(F, SCHUTZKAPPE, "s", "s", ort);
+  assert.deepEqual(items.map((i) => i.extra.name), ["n12.gewinde", "n12.koerper", "e.zapfen", "s.wand"]);
+  assert.equal(items[2].extra.hub, true, "extra wird an put weitergereicht");
+  assert.equal(items[3].extra.hub, undefined);
+  assert.equal(items[1].shapes.length, 3, "Bund, Nippel und Rippe");
+  assert.equal(items[2].shapes.length, 3, "Zapfen, Bund und Kopf");
+  assert.equal(items[3].shapes.length, 2, "die Kappe ist Wand und Decke, kein Vollkörper (der Schraubenkopf steckt darin)");
+  assert.ok(SCHUTZKAPPE.s1 - SCHUTZKAPPE.decke > EINSTELLSCHRAUBE.kopf[1], "der Kopf steht frei unter der Decke der Kappe");
+  assert.ok(SCHUTZKAPPE.rAussen - SCHUTZKAPPE.wand > EINSTELLSCHRAUBE.rBund, "der Bund passt in die Kappe");
 });

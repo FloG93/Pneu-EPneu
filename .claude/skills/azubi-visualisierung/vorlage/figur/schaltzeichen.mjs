@@ -800,8 +800,9 @@ export function zeitverzoegerungsSymbol({ feld = 60, bauart = "vz" } = {}) {
   const speicher = `<g data-zteil="speicher" class="sz-zteil"><path d="M${zahl(xR)} ${zahl(yA)}L${zahl(resL)} ${zahl(yA)}M${zahl(resMitte)} ${zahl(stummelOben)}L${zahl(resMitte)} ${zahl(resOben)}" ${strich}/></g>`;
   const steuer = `<g data-zteil="steuer" class="sz-zteil"><path data-steuerlinie d="M${zahl(resR)} ${zahl(yA)}L${zahl(x1)} ${zahl(yA)}" ${strich}/></g>`;
   const wand = `<rect class="sz-speicher" x="${zahl(resL)}" y="${zahl(resOben)}" width="${zahl(resB)}" height="${zahl(resH)}" rx="${zahl(resH / 2)}" ${strich}/>`;
-  const fuell = `<clipPath id="sz-zv-speicher"><rect x="${zahl(resL)}" y="${zahl(resOben)}" width="${zahl(resB)}" height="${zahl(resH)}" rx="${zahl(resH / 2)}"/></clipPath>`
-    + `<rect class="sz-fuell" data-fuell clip-path="url(#sz-zv-speicher)" x="${zahl(resL)}" y="${zahl(resOben)}" width="0" height="${zahl(resH)}"/>`;
+  // one clip path per variant: a page shows both symbols (one hidden), and an id must be unique in the document
+  const fuell = `<clipPath id="sz-zv-speicher-${bauart}"><rect x="${zahl(resL)}" y="${zahl(resOben)}" width="${zahl(resB)}" height="${zahl(resH)}" rx="${zahl(resH / 2)}"/></clipPath>`
+    + `<rect class="sz-fuell" data-fuell clip-path="url(#sz-zv-speicher-${bauart})" x="${zahl(resL)}" y="${zahl(resOben)}" width="0" height="${zahl(resH)}"/>`;
 
   const breite = Math.ceil(gR + rand);
   const hoehe = ventil.hoehe;

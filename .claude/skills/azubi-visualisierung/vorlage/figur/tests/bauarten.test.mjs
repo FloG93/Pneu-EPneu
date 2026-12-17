@@ -227,3 +227,10 @@ test("Das Skript einer Seite mit Bauarten: die Konstanten vor den Elementen, die
   assert.ok(ort("function figurStarten") < ort("function bauartSetzen") && ort("function bauartSetzen") < ort("const meins"), "nach der Laufzeit der Figur, vor der Seite");
   assert.doesNotThrow(() => new Function(mit.replace(/^import .*$/gm, "")), "ein gültiges Skript");
 });
+
+test("Laufzeit: nur Knöpfe schalten die Bauart, nicht das Schaltzeichen, das selbst data-bauart trägt", async () => {
+  const { zeitverzoegerungsSymbol } = await import("../schaltzeichen.mjs");
+  assert.match(zeitverzoegerungsSymbol({ bauart: "vzo" }).svg, /<svg[^>]* data-bauart="vzo"/, "das Symbol nennt seine Bauart");
+  assert.match(LAUFZEIT, /querySelectorAll\("button\[data-bauart\]"\)/);
+  assert.doesNotMatch(LAUFZEIT, /querySelectorAll\("\[data-bauart\]"\)/, "sonst bekäme das Symbol einen Klick und aria-pressed");
+});
