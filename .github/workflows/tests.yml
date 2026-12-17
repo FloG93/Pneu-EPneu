@@ -33,6 +33,8 @@ jobs:
         run: npm run pruef:schnellentlueftungsventil
       - name: Geometrie des Zweidruckventil prüfen
         run: npm run pruef:zweidruckventil
+      - name: Geometrie des Zeitverzögerungsventil prüfen
+        run: npm run pruef:zeitverzoegerungsventil
       - name: Erzeugte Seiten sind aktuell
         # npm test und die Prüfschritte bauen die Seiten neu; ein vergessener
         # Neubau im Commit zeigt sich als Unterschied.

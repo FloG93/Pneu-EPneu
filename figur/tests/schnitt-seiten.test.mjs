@@ -12,6 +12,7 @@ const SEITEN = [
   ["Rueckschlagventil", "pruefe-rueckschlagventil.mjs"],
   ["Schnellentlueftungsventil", "pruefe-schnellentlueftungsventil.mjs"],
   ["Zweidruckventil", "pruefe-zweidruckventil.mjs"],
+  ["Zeitverzoegerungsventil", "pruefe-zeitverzoegerungsventil.mjs"],
 ];
 
 for (const [ordner, modul] of SEITEN) {
