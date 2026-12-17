@@ -1,607 +1,488 @@
-// TODO(zeitverzoegerungsventil): Kopfkommentar: Bauform, Quelle (Quellenkarte), Maße, was überhöht ist
-// A shuttle valve (Zeitverzögerungsventil, OR element) after the Festo OS-1/4-B (G1/4 at all three ports),
-// its inside redrawn from the Bosch cutaway model: a block with a through bore, a screwed-in
-// plug with the left seat and an O-ring, the right seat in the housing, a loose rubber body
-// between the two seats, the outlet bore with its thread on top and two mounting holes across
-// the block. Dimensions in mm, 1 world unit = 1 mm. The bore runs along x at the height ZA,
-// the outlet along z at x = XC. The sizes are estimates (the figure's README says so); the
-// body's travel is drawn larger than it is.
+// A time delay valve (Zeitverzögerungsventil) as a plate module after the Festo VZ-3-PK-3 and VZO-3-PK-3 (plug-in nipples for hose PK-3 at 12, 1, 2, 3;
+// the catalogue shows the module from outside and its function diagram, no section): ONE block, plate and body merged, cut through the middle.
+// Dimensions in mm, 1 world unit = 1 mm. Everything inside is REDRAWN after the function diagram and its sizes are ESTIMATES (the figure's README
+// says so): from left to right the throttle with the needle screw and its cap, the check valve beside it (a ball), the reservoir with port 6
+// (closed with a cap), the control piston with its rod, the seat disc(s) and the return spring, the arrangement of the schematic symbol.
+// The piston's travel (HUB) is drawn larger than it is.
 //
-// This script holds geometry and the four data tables; everything a section page shares
-// (the cut face, the hatching, the two layers of a turned part, the fittings in section,
-// the order, the live script, the page) comes from ../../../figur/.
+// The two builds share the housing, the piston, the spring, the screw, the ball and all four ports; they differ in the seat disc(s) only
+// (figur/bauarten.mjs): the VZ has one disc on the right of wall A (normally closed), the VZO has two discs outside the two seats (normally
+// open). Ports 12, 1, 2, 3 stand in the same places in both, so the page switches between the two without moving a hose.
 //
-// The kit's camera looks from +x, +y, +z, so the half of the valve that is kept is the one at
-// y <= 0 and its cut face at y = 0 looks at the viewer.
+// This script holds geometry and the four data tables; everything a section page shares comes from ../../../figur/. The kit's camera looks
+// from +x, +y, +z, so the half that is kept is the one at y <= 0 and its cut face at y = 0 looks at the viewer.
 import * as k from "../../../.claude/skills/anatomy/kit/iso-kit.mjs";
 import * as G from "../../../.claude/skills/anatomy/kit/lathe.mjs";
 import * as A from "../../../.claude/skills/anatomy/kit/audit.mjs";
-import { tubePieces, tubeSvg } from "../../../.claude/skills/anatomy/kit/tube.mjs";
-import * as LU from "../../../figur/luft.mjs";
 import * as VS from "../../../figur/ventilseite.mjs";
 import * as SS from "../../../figur/schnittseite.mjs";
+import * as BA from "../../../figur/bauarten.mjs";
 import { schnittTeile, anschlussPunkt, LEINWAND } from "../../../figur/schnittteile.mjs";
-import { OS_1_4 as M, neuerZustand, anzeige, anzeigeZeilen, durchfluss, absolut } from "../../../figur/zeitverzoegerungsventil.mjs";
-import { wechselventilSymbol, WECHSEL_SYMBOL_CSS, WECHSEL_SYMBOL_LAUFZEIT } from "../../../figur/schaltzeichen.mjs";
+import { ZV, ZV_BAUARTEN, ZV_VZ as M, zvRuhe, zvAnzeige, zvAnzeigeZeilen } from "../../../figur/zeitverzoegerungsventil.mjs";
+import { zeitverzoegerungsSymbol, ZEIT_SYMBOL_CSS, ZEIT_SYMBOL_LAUFZEIT, SYMBOL_LAUFZEIT } from "../../../figur/schaltzeichen.mjs";
 import { TAU } from "../../../figur/schnitt.mjs";
-import { schieber, komma } from "../../../figur/seite.mjs";
 import { zeichner, ort, MOVE_BASIS } from "../../../figur/zylinderteile.mjs";
-import { normteile, stummel, STECKVERSCHRAUBUNG_G14_KURZ as G14 } from "../../../figur/normteile.mjs";
+import {
+  normteile, stummel, federPruefen, FEDER_LAUFZEIT, STECKNIPPEL_PK3 as NIPPEL, EINSTELLSCHRAUBE as SCHRAUBE, SCHUTZKAPPE as KAPPE,
+} from "../../../figur/normteile.mjs";
 import { LEGENDE } from "./legende-zeitverzoegerungsventil.mjs";
 
 const { ZIEL, WURZEL } = ort(import.meta.url);
 const { W, H } = LEINWAND;
+const BAUARTEN = BA.bauartenVon(ZV_BAUARTEN);
 
-// TODO(zeitverzoegerungsventil): Maße des Gehäuses, der Sitze und der Teile aus dem Schnittbild; Annahmen kennzeichnen
 // --- Dimensions ----------------------------------------------------------
-const LAENGE = 60, TIEFE = 14, HOEHE = 35;       // housing block; the half y in [-14, 0] is kept
-const XC = LAENGE / 2;                           // the outlet's axis
-const ZA = 14;                                   // height of the through bore's axis
-const { rPort: R_PORT } = G14;                   // G1/4 thread bore, outside Ø 13.2
-const R_KAM = 6.6;                               // chamber: Ø 13,2 (the spec's Ø 12, drawn wider so that the gap round the body can be seen)
-const R_SITZ = M.nennweite / 2;                  // seat bore Ø 6,5 (catalogue: nominal width)
-const R_KOERPER = 4.4, L_KOERPER = 13;           // the rubber body Ø 8,8 × 13 (the spec's Ø 9, a little thinner for the same reason)
-// The body's domes are spherical caps. A cap of radius R_KAPPE sits tangent in the seat's cone where it has the radius R_KONTAKT;
-// the cone's slope there is the cap's, so the body touches the cone along a circle and never cuts into it.
-const R_KAPPE = 7, R_KONTAKT = 3.9, R_FASE = 4.7;
-const STEIGUNG = Math.sqrt(R_KAPPE ** 2 - R_KONTAKT ** 2) / R_KONTAKT;        // dr/dx of the cone
-const L_FASE = (R_FASE - R_SITZ) / STEIGUNG;                                     // the cone's length along the axis
-const S_KONTAKT = -L_KOERPER / 2 + R_KAPPE - Math.sqrt(R_KAPPE ** 2 - R_KONTAKT ** 2);   // the contact circle's place on the body, from its middle
-const KX_ABSTAND = -S_KONTAKT - (L_FASE - (R_KONTAKT - R_SITZ) / STEIGUNG);     // from the seat's face to the body's middle, body on the seat
-const HALB = M.hub / 2 + KX_ABSTAND;                                             // half the chamber's length: the body's travel is the hub
-const X_SITZ_L = XC - HALB;                      // the left seat's face (where the cone meets the chamber's wall)
-const X_SITZ_R = XC + HALB;
-const X_GEW_R = LAENGE - 12;                     // the right thread bore starts here
-const Z_HALS = ZA + R_KAM;                       // the chamber's top, where the outlet's neck starts
-const Z_GEW = ZA + 8.5;                          // the outlet's thread bore starts here
-const R_HALS = 4;                                // the neck between chamber and outlet thread
-const LOCH = { x: [8, LAENGE - 8], z: 28, r: 2.15 };   // the two mounting holes across the block (Ø 4,3, spec)
-// The plug (Verschlussstück): outer thread, an O-ring groove, internal thread for the left fitting, the seat at its inner end.
-// TODO(zeitverzoegerungsventil): die Drehteile (Profile, Nuten) des Bauteils
-const STOPFEN = { x0: -4, rAussen: 8.5, rGewinde: R_PORT, xAbsatz: 8, nut: [10.75, 13.25], rNut: 7.2 };
-const PROFIL_STOPFEN = [                         // (radius, x) of the upper half of its wall
-  [STOPFEN.rGewinde, STOPFEN.x0], [STOPFEN.rAussen, STOPFEN.x0], [STOPFEN.rAussen, STOPFEN.nut[0]], [STOPFEN.rNut, STOPFEN.nut[0]],
-  [STOPFEN.rNut, STOPFEN.nut[1]], [STOPFEN.rAussen, STOPFEN.nut[1]], [STOPFEN.rAussen, X_SITZ_L], [R_FASE, X_SITZ_L], [R_SITZ, X_SITZ_L - L_FASE],
-  [R_SITZ, STOPFEN.xAbsatz], [STOPFEN.rGewinde, STOPFEN.xAbsatz],
-];
-// The O-ring: its cord (radius 1,25, drawn a little thicker than a Ø 14 ring would be) lies on the groove's bottom
-const ORING = { x: (STOPFEN.nut[0] + STOPFEN.nut[1]) / 2, r: STOPFEN.rNut + 1.25, rSchnur: 1.25 };
-// The rubber body, barrel-shaped with domed sealing faces: (radius, s) of its upper edge, s from its middle.
-const KOERPER_X0 = X_SITZ_L + KX_ABSTAND;        // its middle at rest: its left dome on the left seat
-const PROFIL_KOERPER = (() => {
-  const kappe = [0, 1, 2, 3, 3.6, 4.1].map((r) => [r, -L_KOERPER / 2 + R_KAPPE - Math.sqrt(R_KAPPE ** 2 - r * r)]);
-  const links = [...kappe, [4.3, -L_KOERPER / 2 + 1.95], [R_KOERPER, -L_KOERPER / 2 + 2.6]];
-  const rechts = links.slice().reverse().map(([r, sp]) => [r, -sp]);
-  return [...links, ...rechts].map(([r, sp]) => [Math.round(r * 1000) / 1000, Math.round(sp * 1000) / 1000]);
-})();
-
-// Fittings and hoses along each port axis, s from the face outward.
-const VERSCHRAUBUNG = G14.masse;   // the compact fitting: the fittings frame the valve and do not dominate it
-const { rSchlauch: R_SCHLAUCH, rSchlauchInnen: R_SCHLAUCH_INNEN, schlauchLaenge: SCHLAUCH_LAENGE } = G14;   // the hose stubs drawn in the section
-// The three ports: face position, direction, name of the assembly.
-// TODO(zeitverzoegerungsventil): die Anschlüsse: Lage, Richtung, Name der Baugruppe, Raum
-const ANSCHLUESSE = {
-  "1l": { piece: "anschluss1l", raum: "L", flaeche: [STOPFEN.x0, 0, ZA], aus: [-1, 0, 0] },
-  "1r": { piece: "anschluss1r", raum: "R", flaeche: [LAENGE, 0, ZA], aus: [1, 0, 0] },
-  "2": { piece: "anschluss2", raum: "A", flaeche: [XC, 0, HOEHE], aus: [0, 0, 1] },
+const LAENGE = 84, TIEFE = 13.5, HOEHE = 36;      // the block; the half y in [-13.5, 0] is kept
+const ZA = 16;                                    // height of the valve's axis (the chambers' middle)
+const R_KAM = 5;                                  // the valve's chambers: Ø 10
+const R_PORT = NIPPEL.rPort;                      // the ports' bores: Ø 4,4 (catalogue D1)
+const HUB = 2.8;                                  // the piston's travel as drawn (überhöht)
+const X_PORT = { 12: 7, 1: 46, 2: 54.4, 3: 62.8 };   // the four ports on the bottom face, the same in both builds
+// The valve along x: wall A (between E and M) and wall B (between M and F) are the two seats; a hole in each lets the air by the rod.
+const X = { le: [34, 40], loch1: [40, 42], e: [42, 50], lochA: [50, 52], m: [52, 56.8], lochB: [56.8, 58.8], f: [58.8, 66.8], loch2: [66.8, 68.8], re: [68.8, 78.8] };
+const R_LOCH = 2.6, R_STANGENLOCH = 1.3;          // the seat holes Ø 5,2, the rod's holes Ø 2,6
+// The piston: head in the control chamber, rod through all walls, plate for the spring. Profile of (x, r).
+const R_KOLBEN = 4.6, R_STANGE = 1.2, R_FEDERTELLER = 3.2;
+const KOLBEN = { kopf: [35, 37], teller: [70.8, 72.3] };
+const PROFIL_KOLBEN = [[KOLBEN.kopf[0], R_KOLBEN], [KOLBEN.kopf[1], R_KOLBEN], [KOLBEN.kopf[1], R_STANGE], [KOLBEN.teller[0], R_STANGE], [KOLBEN.teller[0], R_FEDERTELLER], [KOLBEN.teller[1], R_FEDERTELLER]];
+// The return spring between the piston's plate and the wall at the end of the right chamber.
+const FEDER = { draht: 0.5, windungen: 5, rWindung: 2.6, stueck: 1, laenge: X.re[1] - KOLBEN.teller[1] };
+const FEDER_TEXT = federPruefen(FEDER, HUB, 0.5);   // at the full travel it must not go solid
+const R_DRAHT = FEDER.draht / 2;
+// The seat discs of rubber on the rod: radius 3,6 against the holes' 2,6. At rest they touch the wall they close; actuated they sit HUB further on.
+const R_DISC = 3.6, DICKE = 2;
+const DISC = {
+  vz: [{ name: "vz", x0: X.lochA[1] }],                                    // in M on wall A's right face (x = 52): closes hole A
+  vzo: [{ name: "vzoE", x0: X.lochA[0] - HUB - DICKE }, { name: "vzoF", x0: X.f[0] }],   // in E (touches wall A once actuated: closes hole A), and in F on wall B's right face: closes hole B
 };
+// The throttle: the orifice above duct D, the needle screw on top; the needle's tip enters the orifice. The screw's frame: origin the tip.
+const X_NADEL = 16, Z_SPITZE = 18.8;
+const Z_NADELBOHRUNG = 21;                        // the needle bore starts above the orifice
+// The check valve of the bypass: a ball on the left of the seat hole, pressed by line 12's pressure, lifted by the reservoir's.
+const R_KUGEL = 1.5, R_SITZLOCH = 1, Z_KUGEL = 6.25;
+const X_KUGEL = 17 - Math.sqrt(R_KUGEL ** 2 - R_SITZLOCH ** 2);   // the ball sits on the seat hole's rim
+const X_PORT6 = 26;                               // the reservoir's port 6, closed with a cap
+const KAPPE6 = { stopfen: [28, 36], rStopfen: 2.4, kopf: [36, 38], rKopf: 3.4 };
+const LOCH = { x: [8, 72], z: 30, r: 2.2 };       // the two mounting holes across the block
+
+// Hoses along each port's axis (downwards), s from the face outward; the nipple's hose starts at `schlauchStart`.
+const { rSchlauch: R_SCHLAUCH, rSchlauchInnen: R_SCHLAUCH_INNEN, schlauchLaenge: SCHLAUCH_LAENGE, schlauchStart: S_SCHLAUCH } = NIPPEL;
+const ANSCHLUESSE = Object.fromEntries(Object.entries(X_PORT).map(([nr, x]) => [nr, { piece: "nippel", name: `nippel${nr}`, raum: { 12: "Z", 1: "V", 2: "A", 3: "T" }[nr], flaeche: [x, 0, 0], aus: [0, 0, -1] }]));
 const punktAn = (nr, s, q = 0) => anschlussPunkt(ANSCHLUESSE[nr], s, q);
+// Seen whole (while the module is taken apart) each hose bends towards the viewer, so that its cut end faces us; each a little to its own side.
+const BIEGUNG = { 12: -5, 1: -2, 2: 1.5, 3: 4.5 };
 const WEGE = Object.fromEntries(Object.keys(ANSCHLUESSE).map((nr) => {
-  const p0 = punktAn(nr, VERSCHRAUBUNG.ring[1]);
-  // seen whole (while the valve is taken apart) the left one bends towards the viewer, so that its cut end faces us
-  if (nr === "1l") return [nr, stummel(p0, [-1, 0, 0], [p0[0] - 12, 15, p0[2] - 2], [-0.35, 0.92, -0.1], 6)];
-  if (nr === "1r") return [nr, stummel(p0, [1, 0, 0], [p0[0] + 12, 0, p0[2]], [1, 0, 0], 8)];
-  return [nr, stummel(p0, [0, 0, 1], [p0[0], 0, p0[2] + 12], [0, 0, 1], 8)];
+  const p0 = punktAn(nr, S_SCHLAUCH);
+  return [nr, stummel(p0, [0, 0, -1], [p0[0] + BIEGUNG[nr], 13, p0[2] - 7], [BIEGUNG[nr] * 0.03, 0.92, -0.35], 4)];
 }));
 
-// The extreme points of what is drawn at rest: the block and the cut ends of the three hose stubs, a hose's radius to each side
-// (the whole, bent hose only shows while the valve is taken apart, and the view widens by itself then).
-const ENDE_SCHLAUCH = Object.keys(ANSCHLUESSE).map((nr) => punktAn(nr, VERSCHRAUBUNG.ring[1] + SCHLAUCH_LAENGE));
+// The extreme points of what is drawn at rest: the block, the cap on top and the cut ends of the four hose stubs.
+const Z_KAPPE = Z_SPITZE + KAPPE.s1;
+const ENDE_SCHLAUCH = Object.keys(ANSCHLUESSE).map((nr) => punktAn(nr, S_SCHLAUCH + SCHLAUCH_LAENGE));
 const P = k.fitProjection(
   [[0, -TIEFE, 0], [LAENGE, -TIEFE, 0], [0, 0, 0], [LAENGE, 0, 0], [0, -TIEFE, HOEHE], [LAENGE, -TIEFE, HOEHE], [0, 0, HOEHE], [LAENGE, 0, HOEHE],
-    ...ENDE_SCHLAUCH.flatMap((q) => [[q[0] - R_SCHLAUCH, q[1], q[2]], [q[0] + R_SCHLAUCH, q[1], q[2]], [q[0], q[1], q[2] + R_SCHLAUCH], [q[0], q[1], q[2] - R_SCHLAUCH]])],
+    [X_NADEL - KAPPE.rAussen, 0, Z_KAPPE], [X_NADEL + KAPPE.rAussen, 0, Z_KAPPE],
+    ...ENDE_SCHLAUCH.flatMap((q) => [[q[0] - R_SCHLAUCH, q[1], q[2]], [q[0] + R_SCHLAUCH, q[1], q[2]], [q[0], q[1], q[2] - R_SCHLAUCH]])],
   W, H, { pad: 24, azimuth: 38, elevation: 34 },
 );
 
 // --- Assemblies ----------------------------------------------------------
-// Outside first. The O-ring leaves just before the plug and on the plug's way (it rides with it, lifted a little so that the
-// two stay distinct); the body leaves towards the viewer through the cut once the plug is out of its way.
-// TODO(zeitverzoegerungsventil): Reihenfolge des Zerlegens (außen zuerst) und die Fluchtwege MOVE, je Baugruppe der Legende
-const STAGGER = ["anschluss2", "anschluss1r", "anschluss1l", "oring", "stopfen", "koerper", "gehaeuse"];
-// Escape paths in mm along the machine's axes (x along the bore, y towards the viewer, z up).
+// Outside first: the nipples, the caps, the screw, then what sits inside; the housing stays. The seat discs ride beside the piston (they sit on its rod,
+// so they leave with a lift of their own, clear of it); the ball leaves towards the viewer through the cut.
+const STAGGER = ["nippel", "schutzkappe", "kappe6", "drossel", "kugel", "teller", "feder", "kolben", "gehaeuse"];
+// Escape paths in mm along the machine's axes (x along the valve, y towards the viewer, z up).
 const MOVE = {
   ...MOVE_BASIS,
-  anschluss2: [0, 8, 46],
-  anschluss1r: [34, 26, 0],
-  anschluss1l: [-50, 22, 0],
-  oring: [-36, 0, 17],
-  stopfen: [-36, 0, 0],
-  koerper: [0, 28, 14],
+  nippel: [0, 12, -30],
+  schutzkappe: [0, 6, 40],
+  kappe6: [0, 6, 30],
+  drossel: [0, 6, 22],
+  kugel: [0, 22, 12],
+  teller: [0, 34, 20],
+  feder: [20, 20, 6],
+  kolben: [0, 30, 4],
   gehaeuse: [0, 0, 0],
 };
 
-const { R, rec, put, gruppe } = zeichner({ P, MOVE });
+const { R, rec, put, gruppe, bauart } = zeichner({ P, MOVE });
 const NT = normteile({ P, rec, put, gruppe });
 const ST = schnittTeile({ P, MOVE, R, rec, put, gruppe, NT });
-const { at, L, SV, ring3, umriss, schnittFlaeche, zweiLagen } = ST;
-const { beideSeiten } = ST.drehachse({ richtung: "x", mitte: ZA });   // (radius, x) profiles, once on each side of the axis
-const FX = (x0) => G.frameOf([x0, 0, ZA], [1, 0, 0], [0, 1, 0], [0, 0, 1]);   // the bore's axis
+const { L, SV, ring3, schnittFlaeche, zweiLagen } = ST;
+const FX = (x0 = 0) => G.frameOf([x0, 0, ZA], [1, 0, 0], [0, 1, 0], [0, 0, 1]);          // the valve's axis, s = x
+const FS = G.frameOf([X_NADEL, 0, Z_SPITZE], [0, 0, 1], [1, 0, 0], [0, 1, 0]);             // the needle screw's axis, s up from the tip
+const FK6 = G.frameOf([X_PORT6, 0, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0]);                   // port 6's axis, s = z
+/** Rubber in a section: black, with a light edge, in light and dark mode alike (it must stand out of the strong blue and the grey of the cut). */
+const RUBBER_SCHNITT = "fill:#1a1a1c;stroke:#f2f2ee;stroke-width:2.2;stroke-linejoin:round;paint-order:stroke";
 
 // --- The hollows of the housing: rectangles (x0, x1, z0, z1) in the cut plane ----------------------
 // kind "h": horizontal bore (lit from below), "v": vertical bore (lit from the right)
-// TODO(zeitverzoegerungsventil): die Hohlräume des Gehäuses im Schnitt
+const bohrung = (x, z0, z1, r = R_PORT) => [[x - r, x + r, z0, z1], "v"];
+const stangenloch = (xs) => [[xs[0], xs[1], ZA - R_STANGENLOCH, ZA + R_STANGENLOCH], "h"];
 const HOHLRAUM = [
-  [[0, X_SITZ_L, ZA - STOPFEN.rAussen, ZA + STOPFEN.rAussen], "h"],            // the plug's thread bore (the plug fills it)
-  [[X_SITZ_L, X_SITZ_R, ZA - R_KAM, ZA + R_KAM], "h"],                         // the chamber
-  [[X_SITZ_R, X_SITZ_R + L_FASE, ZA - R_FASE, ZA + R_FASE], "h"],              // the right seat's cone (a wedge of material goes over it)
-  [[X_SITZ_R + L_FASE, X_GEW_R, ZA - R_SITZ, ZA + R_SITZ], "h"],               // the right seat's bore
-  [[X_GEW_R, LAENGE, ZA - R_PORT, ZA + R_PORT], "h"],                          // port 1 right (thread bore)
-  [[XC - R_HALS, XC + R_HALS, Z_HALS, Z_GEW], "v"],                            // the outlet's neck
-  [[XC - R_PORT, XC + R_PORT, Z_GEW, HOEHE], "v"],                             // port 2 (thread bore)
-  ...ST.loecher(LOCH),                                                         // the two mounting holes, across the block
+  bohrung(X_PORT[12], 0, 11),                                              // port 12's bore, up from the bottom face
+  [[4.8, 18.5, 10, 14], "h"],                                              // duct A, from port 12 to the needle
+  [[13.5, 18.5, 14, 18], "v"],                                             // duct D, up to the orifice
+  [[15, 17, 18, 21], "v"],                                                 // the orifice (Ø 2): the needle's tip stands in it
+  [[13.5, 18.5, Z_NADELBOHRUNG, HOEHE], "v"],                              // the needle bore (the screw stands in it)
+  [[18.5, 20, 22, 25], "h"],                                               // from the needle bore into the reservoir
+  [[20, 32, 10, 26], "h"],                                                 // the reservoir (drawn with the section's depth, not the model's 10 cm³)
+  [[32, 34, 14, 18], "h"],                                                 // to the control chamber
+  [[...X.le, ZA - R_KAM, ZA + R_KAM], "h"],                                // the control chamber (the piston's head moves in it)
+  stangenloch(X.loch1),                                                    // the rod's hole (sealed in the real valve; the seal is not drawn)
+  [[...X.e, ZA - R_KAM, ZA + R_KAM], "h"],                                 // chamber E, port 1
+  bohrung(X_PORT[1], 0, ZA - R_KAM),
+  [[...X.lochA, ZA - R_LOCH, ZA + R_LOCH], "h"],                           // seat A
+  [[...X.m, ZA - R_KAM, ZA + R_KAM], "h"],                                 // chamber M, port 2
+  bohrung(X_PORT[2], 0, ZA - R_KAM),
+  [[...X.lochB, ZA - R_LOCH, ZA + R_LOCH], "h"],                           // seat B
+  [[...X.f, ZA - R_KAM, ZA + R_KAM], "h"],                                 // chamber F, port 3
+  bohrung(X_PORT[3], 0, ZA - R_KAM),
+  stangenloch(X.loch2),
+  [[...X.re, ZA - R_KAM, ZA + R_KAM], "h"],                                // the spring chamber, vented
+  [[76.9, 78.1, ZA + R_KAM, HOEHE], "v"],                                  // its vent bore
+  bohrung(X_PORT6, 26, HOEHE, 2.5),                                        // port 6: up from the reservoir, closed with a cap
+  [[22, 25, 7, 10], "v"],                                                  // the bypass: from the reservoir down …
+  [[19, 24, 4.5, 8], "h"],                                                 // … along the check valve's right side …
+  [[17, 19, Z_KUGEL - R_SITZLOCH, Z_KUGEL + R_SITZLOCH], "h"],             // … through the seat hole …
+  [[9.2, 17, 4.5, 8], "h"],                                                // … past the ball into port 12's bore
+  ...ST.loecher(LOCH),
 ];
-/** The bores of the cut fittings and hoses outside the block (the air inside them is part of the figure). */
-const AUSSEN_HOHL = {
-  "1l": [[punktAn("1l", VERSCHRAUBUNG.ring[1] + SCHLAUCH_LAENGE)[0], STOPFEN.x0, ZA - 4, ZA + 4], "h"],
-  "1r": [[LAENGE, punktAn("1r", VERSCHRAUBUNG.ring[1] + SCHLAUCH_LAENGE)[0], ZA - 4, ZA + 4], "h"],
-  "2": [[XC - 4, XC + 4, HOEHE, HOEHE + VERSCHRAUBUNG.ring[1] + SCHLAUCH_LAENGE], "v"],
-};
+/** The bores of the cut nipples and hoses outside the block (the air inside them is part of the figure). */
+const ENDE_AUSSEN = S_SCHLAUCH + SCHLAUCH_LAENGE;
+const AUSSEN_HOHL = Object.fromEntries(Object.entries(X_PORT).map(([nr, x]) => [nr, [[x - R_SCHLAUCH_INNEN, x + R_SCHLAUCH_INNEN, -ENDE_AUSSEN, 0], "v"]]));
 
 // --- Rooms of air: rectangles painted over the hollows, by what is connected ------------------------------
-// L is the left input (the plug's interior), R the right input, A the output: chamber, neck and outlet.
-// The page paints them by their pressure; the outer bores of the fittings belong to the same rooms.
-// TODO(zeitverzoegerungsventil): die Lufträume, die nach Druck gefärbt werden
+// Z: line 12 up to the orifice (and the bypass's left part); S: reservoir side (above the orifice, reservoir, port 6, control chamber, bypass's right part);
+// V: port 1; A: port 2; T: port 3 and the vented spring chamber; HA, HB: the two seat holes, which the page colours by build (they join different rooms).
 const RAUM_RECHTECKE = [
-  ["L", [STOPFEN.x0, STOPFEN.xAbsatz, ZA - R_PORT, ZA + R_PORT]], ["L", [STOPFEN.xAbsatz, X_SITZ_L - L_FASE, ZA - R_SITZ, ZA + R_SITZ]],
-  ["L", [X_SITZ_L - L_FASE, X_SITZ_L, ZA - R_FASE, ZA + R_FASE]],               // the left seat's cone (the plug's wall covers its upper part)
-  ["A", [X_SITZ_L, X_SITZ_R, ZA - R_KAM, ZA + R_KAM]], ["A", [XC - R_HALS, XC + R_HALS, Z_HALS, Z_GEW]], ["A", [XC - R_PORT, XC + R_PORT, Z_GEW, HOEHE]],
-  ["R", [X_SITZ_R, X_SITZ_R + L_FASE, ZA - R_FASE, ZA + R_FASE]], ["R", [X_SITZ_R + L_FASE, X_GEW_R, ZA - R_SITZ, ZA + R_SITZ]],
-  ["R", [X_GEW_R, LAENGE, ZA - R_PORT, ZA + R_PORT]],
+  ["Z", [X_PORT[12] - R_PORT, X_PORT[12] + R_PORT, 0, 11]], ["Z", [4.8, 18.5, 10, 14]], ["Z", [13.5, 18.5, 14, 18]], ["Z", [15, 17, 18, 21]], ["Z", [9.2, 17, 4.5, 8]],
+  ["S", [13.5, 18.5, Z_NADELBOHRUNG, HOEHE]], ["S", [18.5, 20, 22, 25]], ["S", [20, 32, 10, 26]], ["S", [32, 34, 14, 18]], ["S", [...X.le, ZA - R_KAM, ZA + R_KAM]],
+  ["S", [...X.loch1, ZA - R_STANGENLOCH, ZA + R_STANGENLOCH]], ["S", [X_PORT6 - 2.5, X_PORT6 + 2.5, 26, HOEHE]],
+  ["S", [22, 25, 7, 10]], ["S", [19, 24, 4.5, 8]], ["S", [17, 19, Z_KUGEL - R_SITZLOCH, Z_KUGEL + R_SITZLOCH]],
+  ["V", [...X.e, ZA - R_KAM, ZA + R_KAM]], ["V", [X_PORT[1] - R_PORT, X_PORT[1] + R_PORT, 0, ZA - R_KAM]],
+  ["HA", [...X.lochA, ZA - R_LOCH, ZA + R_LOCH]],
+  ["A", [...X.m, ZA - R_KAM, ZA + R_KAM]], ["A", [X_PORT[2] - R_PORT, X_PORT[2] + R_PORT, 0, ZA - R_KAM]],
+  ["HB", [...X.lochB, ZA - R_LOCH, ZA + R_LOCH]],
+  ["T", [...X.f, ZA - R_KAM, ZA + R_KAM]], ["T", [X_PORT[3] - R_PORT, X_PORT[3] + R_PORT, 0, ZA - R_KAM]], ["T", [...X.loch2, ZA - R_STANGENLOCH, ZA + R_STANGENLOCH]],
+  ["T", [...X.re, ZA - R_KAM, ZA + R_KAM]], ["T", [76.9, 78.1, ZA + R_KAM, HOEHE]],
 ];
-
-/** The right seat: the wedges of material that make the cone, above and below the axis. */
-function rechterSitz() {
-  return [1, -1].map((v) => ST.materialKeil([[X_SITZ_R, ZA + v * R_FASE], [X_SITZ_R + L_FASE, ZA + v * R_FASE], [X_SITZ_R + L_FASE, ZA + v * R_SITZ]]));
-}
-
-/** The thread of the two bores that carry one, as faint rings on their far wall (the fittings' stubs hide them while the valve is together). */
-function gewindeStriche() {
-  // The rings lie on the far wall; only the part seen through the opening in the cut face is drawn.
-  const innen = (id, F, s0, s1, r, [x0, x1, z0, z1]) => {
-    const bogen = [];
-    for (let s = s0 + 1; s < s1 - 0.4; s += 1.3) bogen.push(G.arcOf(F, s, r, P, { inward: true }));
-    return `<clipPath id="${id}"><path d="${ST.rahmen(x0, x1, z0, z1)}"/></clipPath><g clip-path="url(#${id})">${L(bogen.join(""), { tone: "faint" })}</g>`;
-  };
-  return [
-    innen("gewinde-aus", G.frameOf([XC, 0, 0], [0, 0, 1], [1, 0, 0], [0, 1, 0]), Z_GEW, HOEHE, R_PORT, [XC - R_PORT, XC + R_PORT, Z_GEW, HOEHE]),
-    innen("gewinde-rechts", G.frameOf([0, 0, ZA], [1, 0, 0], [0, 1, 0], [0, 0, 1]), X_GEW_R, LAENGE, R_PORT, [X_GEW_R, LAENGE, ZA - R_PORT, ZA + R_PORT]),
-  ];
-}
 
 // --- The housing ---------------------------------------------------------------------------------------
 function gehaeuse() {
   ST.gehaeuseBlock({
     laenge: LAENGE, hoehe: HOEHE, tiefe: TIEFE,
     hohlraeume: HOHLRAUM,
-    // the round walls behind the cut inside the plug: the far half of its thread bore and of its seat bore
-    rundeWaende: [[[0, STOPFEN.xAbsatz, ZA - R_PORT, ZA + R_PORT], "h"], [[STOPFEN.xAbsatz, X_SITZ_L, ZA - R_SITZ, ZA + R_SITZ], "h"]],
-    raeume: ST.raumPfade({ rechtecke: RAUM_RECHTECKE, beideSeiten }),
-    // over the air: the threads' rings, the walls of every bore and of the chamber, the right seat's cone
-    oben: [...gewindeStriche(), ST.hohlraumUmriss({ hohlraeume: HOHLRAUM, laenge: LAENGE, hoehe: HOEHE }), ...rechterSitz()],
+    raeume: ST.raumPfade({ rechtecke: RAUM_RECHTECKE, beideSeiten: () => [] }),
+    oben: [ST.hohlraumUmriss({ hohlraeume: HOHLRAUM, laenge: LAENGE, hoehe: HOEHE })],
   });
 }
 
-// --- The plug with the left seat --------------------------------------------------------------------------
-// TODO(zeitverzoegerungsventil): die Teile des Bauteils (Verschlussstück, O-Ring, Körper) durch die eigenen ersetzen
-function stopfen() {
-  gruppe("stopfen");
-  const F = FX(0);
-  const flaechen = beideSeiten(PROFIL_STOPFEN);
-  const S = STOPFEN;
-  const ringe = [];
-  for (let x = S.x0 + 1; x < S.nut[0] - 0.4; x += 1.3) ringe.push(G.arcOf(F, x, S.rAussen, P));
-  put([(S.x0 + X_SITZ_L) / 2, 0, ZA], zweiLagen([
-    ...flaechen.map((f) => schnittFlaeche(f, -1, { ton: "b", strich: "mid" })),
-    L(flaechen.map(umriss).join(""), { tone: "hi" }),
-  ].join(""), [
-    SV(G.ringBand(S.x0, S.xAbsatz, S.rGewinde, S.rAussen, F, P), { tone: "mid", inner: L(ringe.join(""), { tone: "faint" }) }),
-    SV(G.ringBand(S.xAbsatz, S.nut[0], R_SITZ, S.rAussen, F, P), { tone: "mid" }),
-    SV(G.ringBand(S.nut[0], S.nut[1], R_SITZ, S.rNut, F, P), { tone: "lo" }),
-    SV(G.ringBand(S.nut[1], X_SITZ_L, R_SITZ, S.rAussen, F, P), { tone: "hi" }),
-    L(G.circleOf(F, S.x0, S.rGewinde, P), { tone: "mid" }),
-  ].join("")), [
-    rec(A.ring(F, S.x0, S.xAbsatz, S.rGewinde, S.rAussen, { name: "stopfen.gewinde" })),
-    rec(A.ring(F, S.xAbsatz, S.nut[0], R_SITZ, S.rAussen, { name: "stopfen.boden" })),
-    rec(A.ring(F, S.nut[0], S.nut[1], R_SITZ, S.rNut, { name: "stopfen.nut" })),
-    rec(A.ring(F, S.nut[1], X_SITZ_L - L_FASE, R_SITZ, S.rAussen, { name: "stopfen.bund" })),
-    rec(A.ring(F, X_SITZ_L - L_FASE, X_SITZ_L, R_FASE - 0.1, S.rAussen, { name: "stopfen.sitz" })),   // the cone, taken as a step of the face
-  ], { name: "stopfen.gewinde" });
+// --- Section helpers -----------------------------------------------------------------------------------
+/** The closed outline of a body of revolution about the valve's axis, in the cut plane: the upper edge of the (x, r) profile, then the lower edge back. */
+const umrissAchse = (profil) => [...profil.map(([x, r]) => [x, 0, ZA + r]), ...profil.slice().reverse().map(([x, r]) => [x, 0, ZA - r])];
+/** The same for the vertical screw: (s, r) profile with s up from the tip, the axis at x = X_NADEL. */
+const umrissSenkrecht = (profil) => [...profil.map(([s, r]) => [X_NADEL + r, 0, Z_SPITZE + s]), ...profil.slice().reverse().map(([s, r]) => [X_NADEL - r, 0, Z_SPITZE + s])];
+const kreis3 = (mx, mz, r) => Array.from({ length: 33 }, (_, i) => [mx + r * Math.cos((i / 32) * TAU), 0, mz + r * Math.sin((i / 32) * TAU)]);
+
+// --- The control piston: head, rod and plate in one piece; it moves with the model (data-hub) ----------------------------
+function kolben() {
+  gruppe("kolben");
+  const F = FX();
+  const poly = umrissAchse(PROFIL_KOLBEN);
+  const schnitt = [schnittFlaeche(poly, -1, { ton: "k", strich: "mid" }), L(ring3(poly), { tone: "hi" })].join("");
+  const ganz = [
+    SV(G.solidOf(PROFIL_KOLBEN, F, P), { tone: "mid" }),
+    L(G.circleOf(F, KOLBEN.kopf[1], R_KOLBEN - 0.9, P), { tone: "faint" }),
+  ].join("");
+  put([(KOLBEN.kopf[0] + KOLBEN.teller[1]) / 2, 0, ZA], zweiLagen(schnitt, ganz), [
+    rec(A.solid(F, PROFIL_KOLBEN, { name: "kolben.rumpf" })),
+  ], { name: "kolben.rumpf", hub: true });
 }
 
-// --- The O-ring: two cords in the section, a torus once the plug is out ------------------------------------
-function oring() {
-  gruppe("oring");
-  const O = ORING;
-  const kreis = (cz, dz) => ring3(Array.from({ length: 25 }, (_, i) => [O.x + O.rSchnur * Math.cos((i / 24) * TAU), 0, cz + dz + O.rSchnur * Math.sin((i / 24) * TAU)]));
-  // the cord fills its groove (squeezed against the bore's wall): a circle and the groove's rectangle under it
-  const nut = (v) => ring3([[STOPFEN.nut[0], 0, ZA + v * STOPFEN.rNut], [STOPFEN.nut[1], 0, ZA + v * STOPFEN.rNut], [STOPFEN.nut[1], 0, ZA + v * STOPFEN.rAussen], [STOPFEN.nut[0], 0, ZA + v * STOPFEN.rAussen]]);
-  const schnitt = [1, -1].map((v) => `<path class="iso-shade" data-shade="0" style="fill:#1a1a1c" d="${nut(v)}"/>`
-    + `<path class="iso-shade" data-shade="0" style="${RUBBER_SCHNITT}" d="${kreis(ZA + v * O.r, 0)}"/>`).join("");
-  // the whole ring: a tube round the bore's axis, in pieces so that it can be put in order
-  const punkte = Array.from({ length: 33 }, (_, i) => [O.x, O.r * Math.cos((i / 32) * TAU), ZA + O.r * Math.sin((i / 32) * TAU)]);
-  const stuecke = tubePieces(punkte, O.rSchnur, P, { maxLength: 14 });
-  stuecke.forEach((teil, i) => put(teil.mid, `<g class="gummi">${tubeSvg(teil, { tone: "lo" })}</g>`, [A.tube(teil.points, teil.radii)], { name: `oring.schnur:${i}` }));
-  ST.schnittLage("oring.schnur:0", schnitt);
+// --- The seat disc(s): rubber on the rod; one disc for the VZ, two for the VZO -------------------------------------------
+function teller(d) {
+  gruppe("teller");
+  const F = FX();
+  const x0 = d.x0, x1 = d.x0 + DICKE;
+  const oben = [[x0, 0, ZA + R_STANGE], [x1, 0, ZA + R_STANGE], [x1, 0, ZA + R_DISC], [x0, 0, ZA + R_DISC]];
+  const unten = oben.map(([x, , z]) => [x, 0, 2 * ZA - z]);
+  const schnitt = [oben, unten].map((p) => `<path class="iso-shade" data-shade="0" style="${RUBBER_SCHNITT}" d="${ring3(p)}"/>`).join("");
+  const ganz = `<g class="gummi">${SV(G.ringBand(x0, x1, R_STANGE, R_DISC, F, P), { tone: "lo" })}</g>`;
+  put([(x0 + x1) / 2, 0, ZA], zweiLagen(schnitt, ganz), [
+    rec(A.ring(F, x0, x1, R_STANGE, R_DISC, { name: `teller.${d.name}` })),
+  ], { name: `teller.${d.name}`, hub: true });
 }
 
-// --- The rubber body between the seats; it moves with the model (data-hub) -------------------------------------
-/** Rubber in a section: black, with a light edge, in light and dark mode alike (it must stand out of the strong blue and the tan of the plug). */
-const RUBBER_SCHNITT = "fill:#1a1a1c;stroke:#f2f2ee;stroke-width:2.2;stroke-linejoin:round;paint-order:stroke";
-/** A soft highlight on the dark rubber: an open line a little lighter than the rubber (`staerke` 0…1 of the way to the paper). */
-function glanz(punkte3, staerke) {
-  const d = punkte3.map((q, i) => `${i ? "L" : "M"}${at(q).map((v) => v.toFixed(1)).join(" ")}`).join("");
-  return `<path d="${d}" fill="none" style="stroke:color-mix(in srgb, #f2f2ee ${Math.round(staerke * 70)}%, #1a1a1c); stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round"/>`;
-}
-function koerper() {
-  gruppe("koerper");
-  const F = FX(KOERPER_X0);
-  const obere = PROFIL_KOERPER.map(([r, s]) => [KOERPER_X0 + s, 0, ZA + r]);
-  const untere = PROFIL_KOERPER.slice().reverse().map(([r, s]) => [KOERPER_X0 + s, 0, ZA - r]);
-  const umrissKoerper = [...obere, ...untere.slice(1, -1)];
-  const ganz = PROFIL_KOERPER.map(([r, s], i) => [s, r, i > 0 && i < PROFIL_KOERPER.length - 1 ? 1 : 0]);
-  put([KOERPER_X0, 0, ZA], zweiLagen([
-    // the rubber is drawn dark, like the black rings of the cutaway, with a lighter highlight along its barrel and its domes
-    // black rubber with a light edge all round, so that the body stands out of the air's strong blue in both modes
-    `<path class="iso-shade" data-shade="0" style="${RUBBER_SCHNITT}" d="${ring3(umrissKoerper)}"/>`,
-    glanz(PROFIL_KOERPER.filter(([r]) => r > 0.4).map(([r, sp]) => [KOERPER_X0 + sp, 0, ZA + r * 0.74]), 0.5),
-    glanz(PROFIL_KOERPER.filter(([r]) => r > 0.4).map(([r, sp]) => [KOERPER_X0 + sp, 0, ZA - r * 0.78]), 0.22),
-  ].join(""), `<g class="gummi">${SV(G.solidOf(ganz, F, P), { tone: "lo" })}</g>`), [
-    rec(A.solid(F, PROFIL_KOERPER.map(([r, s]) => [s, r]), { name: "koerper.rumpf" })),
-  ], { name: "koerper.rumpf", hub: true });
+// --- The return spring: a whole coil between the piston's plate and the wall (the page compresses it with the travel) -----------------
+function feder() {
+  gruppe("feder");
+  const F = FX();
+  const fa = KOLBEN.teller[1] + R_DRAHT, fb = X.re[1] - R_DRAHT;
+  put([(fa + fb) / 2, 0, ZA], NT.druckfeder(F, fa, fb, FEDER).join(""), [
+    rec(A.ring(F, KOLBEN.teller[1], X.re[1], FEDER.rWindung - R_DRAHT, FEDER.rWindung + R_DRAHT, { name: "feder.wendel" })),
+  ], { name: "feder.wendel", feder: [KOLBEN.teller[1], X.re[1]] });
 }
 
-// --- Fittings and hoses ---------------------------------------------------------------------------------------
-// The three ports as a table: the fitting, its hose stub and the section of both (the hoses ride with their own fitting).
-const PORTS = Object.entries(ANSCHLUESSE).map(([nr, a]) => ({ nr, gruppe: a.piece, name: a.piece, flaeche: a.flaeche, aus: a.aus, raum: a.raum, hohl: AUSSEN_HOHL[nr], schlauchGruppe: a.piece, bezeichnung: nr === "2" ? "2" : "1" }));
+// --- The check valve's ball in the bypass ----------------------------------------------------------------------------------
+function kugel() {
+  gruppe("kugel");
+  const rand = kreis3(X_KUGEL, Z_KUGEL, R_KUGEL);
+  const schnitt = [schnittFlaeche(rand, -1, { ton: "k", strich: "mid" }), L(ring3(rand), { tone: "hi" })].join("");
+  const ganz = SV(G.sphereOf([X_KUGEL, 0, Z_KUGEL], R_KUGEL, P), { tone: "hi" });
+  put([X_KUGEL, 0, Z_KUGEL], zweiLagen(schnitt, ganz), [rec(A.ball([X_KUGEL, 0, Z_KUGEL], R_KUGEL, { name: "kugel.kugel" }))], { name: "kugel.kugel" });
+}
+
+// --- The needle screw and its protective cap ------------------------------------------------------------------------
+const ortSenkrecht = (rng) => [X_NADEL, 0, Z_SPITZE + (rng[0] + rng[1]) / 2];
+function schraube() {
+  NT.einstellschraube(FS, SCHRAUBE, "drossel", "drossel", ortSenkrecht);
+  const poly = umrissSenkrecht([...SCHRAUBE.profil, [SCHRAUBE.bund[0], SCHRAUBE.rBund], [SCHRAUBE.bund[1], SCHRAUBE.rBund], [SCHRAUBE.bund[1], SCHRAUBE.rKopf], [SCHRAUBE.kopf[1], SCHRAUBE.rKopf]]);
+  ST.schnittLage("drossel.zapfen", [schnittFlaeche(poly, -1, { ton: "k", strich: "mid" }), L(ring3(poly), { tone: "hi" })].join(""));
+}
+function schutzkappe() {
+  NT.schutzkappe(FS, KAPPE, "schutzkappe", "schutzkappe", ortSenkrecht);
+  const z0 = Z_SPITZE + KAPPE.s0, z1 = Z_SPITZE + KAPPE.s1, a = KAPPE.rAussen, i = a - KAPPE.wand, zd = z1 - KAPPE.decke;
+  const poly = [[X_NADEL - a, 0, z0], [X_NADEL - a, 0, z1], [X_NADEL + a, 0, z1], [X_NADEL + a, 0, z0], [X_NADEL + i, 0, z0], [X_NADEL + i, 0, zd], [X_NADEL - i, 0, zd], [X_NADEL - i, 0, z0]];
+  ST.schnittLage("schutzkappe.wand", [schnittFlaeche(poly, 1, { ton: "b", strich: "mid" }), L(ring3(poly), { tone: "hi" })].join(""));
+}
+
+// --- The cap of port 6: a plug in the bore and a head on the housing's top ---------------------------------------------------
+function kappe6() {
+  gruppe("kappe6");
+  const D = KAPPE6;
+  const poly = [[X_PORT6 - D.rStopfen, 0, D.stopfen[0]], [X_PORT6 + D.rStopfen, 0, D.stopfen[0]], [X_PORT6 + D.rStopfen, 0, D.kopf[0]], [X_PORT6 + D.rKopf, 0, D.kopf[0]],
+    [X_PORT6 + D.rKopf, 0, D.kopf[1]], [X_PORT6 - D.rKopf, 0, D.kopf[1]], [X_PORT6 - D.rKopf, 0, D.kopf[0]], [X_PORT6 - D.rStopfen, 0, D.kopf[0]]];
+  const schnitt = [schnittFlaeche(poly, 1, { ton: "b", strich: "mid" }), L(ring3(poly), { tone: "hi" })].join("");
+  const ganz = [
+    SV(G.disc(D.stopfen[0], D.stopfen[1], D.rStopfen, FK6, P), { tone: "mid" }),
+    SV(G.disc(D.kopf[0], D.kopf[1], D.rKopf, FK6, P), { tone: "hi" }),
+    L(G.circleOf(FK6, D.kopf[1], D.rKopf - 0.9, P), { tone: "faint" }),
+  ].join("");
+  put([X_PORT6, 0, (D.stopfen[0] + D.kopf[1]) / 2], zweiLagen(schnitt, ganz), [
+    rec(A.disc(FK6, D.stopfen[0], D.stopfen[1], D.rStopfen, { name: "kappe6.stopfen" })),
+    rec(A.disc(FK6, D.kopf[0], D.kopf[1], D.rKopf, { name: "kappe6.kopf" })),
+  ], { name: "kappe6.stopfen" });
+}
+
+// --- Nipples and hoses ----------------------------------------------------------------------------------------------------
+const PORTS = Object.entries(ANSCHLUESSE).map(([nr, a]) => ({ nr, gruppe: a.piece, name: a.name, flaeche: a.flaeche, aus: a.aus, raum: a.raum, hohl: AUSSEN_HOHL[nr], schlauchGruppe: a.piece, bezeichnung: nr }));
 
 // --- Compose ----------------------------------------------------------------------------------------------------
 gehaeuse();
-ST.anschluesse({ ports: PORTS, wege: WEGE, fitting: G14 });
-stopfen();
-oring();
-koerper();
+ST.anschluesse({ ports: PORTS, wege: WEGE, fitting: NIPPEL });
+schraube();
+schutzkappe();
+kappe6();
+kugel();
+kolben();
+for (const b of BAUARTEN) {
+  bauart(b);
+  for (const d of DISC[b]) teller(d);
+}
+bauart(null);
+feder();
 
 ST.pruefeBaugruppen(LEGENDE, STAGGER);
+// The disc's number points at the disc of the build that is shown; the page moves it when the switch is pressed (MITTE.teller).
+const TELLER_MITTE = Object.fromEntries(BAUARTEN.map((b) => [b, R.items.find((it) => it.piece === "teller" && it.variante === b).pos]));
+const reihe = ["drossel.zapfen", "kugel.kugel", "kolben.rumpf", "teller.vz", "teller.vzoE", "teller.vzoF", "feder.wendel", "schutzkappe.wand", "kappe6.stopfen"]
+  .filter((n) => R.items.some((it) => it.name === n));
 ST.anordnen({
   hintergrund: "gehaeuse.koerper",
-  reihe: ["stopfen.gewinde", "oring.schnur:0", "koerper.rumpf"],
-  ganzStuecke: ["anschluss2", "anschluss1l", "anschluss1r", "oring"],
+  reihe,
+  ganzStuecke: ["nippel"],                          // the other parts carry both layers themselves (a moving part's `data-hub` group hides its layers from `anordnen`)
 });
-const ANSICHT = ST.ansicht({ W, H, weite: 0.06 });
+const ANSICHT = ST.ansicht({ W, H, weite: 0.05, bauarten: BAUARTEN, mitte: { teller: TELLER_MITTE[BAUARTEN[0]] } });
 
 const svg = ST.figur({
   W,
   H,
+  standard: BAUARTEN[0],
   label:
-    "Ein Zeitverzögerungsventil mit G1/4-Anschlüssen im Schnitt durch die Mitte: ein Block mit durchgehender Bohrung, links ein eingeschraubtes Verschlussstück mit O-Ring und dem linken Sitz, rechts der zweite Sitz im Gehäuse. "
-    + "Zwischen den Sitzen liegt lose ein tonnenförmiger Schaltkörper aus Gummi. Die beiden Eingänge 1 sitzen an den Enden der Bohrung, der Ausgang 2 zweigt in der Mitte nach oben ab; "
-    + "zwei Bohrungen quer durch den Block dienen der Befestigung.",
+    "Ein Zeitverzögerungsventil als Plattenmodul im Schnitt durch die Mitte: links die Drossel mit Nadelschraube und Schutzkappe und daneben ein Rückschlagventil mit Kugel, "
+    + "in der Mitte der Druckluftspeicher mit dem Anschluss 6, rechts der Steuerkolben mit dem Sitzteller und der Rückstellfeder. Unten sitzen vier Stecknippel für die Anschlüsse 12, 1, 2 und 3. "
+    + "Mit einem Schalter wechselt die Zeichnung zwischen der Bauart mit Sperr-Ruhestellung und der mit Durchfluss-Ruhestellung.",
 });
 
-// --- Air: the ways the particles take, in the cut plane -----------------------------------------------------------
-// One route for each input: through the plug or the thread bore, the seat bore, a little curve out of the seat into the gap round the
-// body (the body is Ø 8,8, the chamber Ø 13,2: the gap lies between them), along the gap to the middle, up the neck and the outlet bore
-// to the hose end of port 2. A route carries the flow of its own input (signed: when the outlet vents through an open input the
-// particles run backwards); a shut seat carries none, so no particle stands at it. The routes run through free space only.
-const GAP_Z = ZA + (R_KOERPER + R_KAM) / 2;
-const ENDE_L = punktAn("1l", VERSCHRAUBUNG.ring[1] + SCHLAUCH_LAENGE)[0] + 1;
-const ENDE_R = punktAn("1r", VERSCHRAUBUNG.ring[1] + SCHLAUCH_LAENGE)[0] - 1;
-const ENDE_O = HOEHE + VERSCHRAUBUNG.ring[1] + SCHLAUCH_LAENGE - 1;
-// TODO(zeitverzoegerungsventil): die Wege der Teilchen in der Schnittebene (nur durch freie Luft)
-const ROUTEN = {
-  l: [[ENDE_L, 0, ZA], [X_SITZ_L - 0.3, 0, ZA], [X_SITZ_L + 1, 0, ZA + 1.6], [X_SITZ_L + 2.4, 0, GAP_Z], [XC, 0, GAP_Z], [XC, 0, ZA + R_KAM + 1], [XC, 0, ENDE_O]],
-  r: [[ENDE_R, 0, ZA], [X_SITZ_R + 0.3, 0, ZA], [X_SITZ_R - 1, 0, ZA + 1.6], [X_SITZ_R - 2.4, 0, GAP_Z], [XC, 0, GAP_Z], [XC, 0, ZA + R_KAM + 1], [XC, 0, ENDE_O]],
-};
-const BAHNEN = Object.fromEntries(Object.entries(ROUTEN).map(([name, punkte]) => [name, LU.bahn(punkte, P, k.iso)]));
-
-// --- The page ------------------------------------------------------------------------
-// TODO(zeitverzoegerungsventil): Bedienung und Automatik des Bauteils: Konstanten, Schritte
-const ANZEIGE = anzeigeZeilen(anzeige(neuerZustand(), M)).join("\n");
-const P_AUTO = 6;                                    // bar: what the automatic cycle gives an input that is on
-const P_MAX = 8;                                     // bar: the sliders' top
-const P_VOLL = 6;                                    // bar: from here on a room shows the full strong blue
-// The automatic cycle, eight steps (the spec's order): [left, right] in bar. Whoever comes first keeps the output.
-const AUTO_SCHRITTE = [[1, 0], [1, 1], [0, 1], [0, 0], [0, 1], [1, 1], [1, 0], [0, 0]];
-
-// Where there is air, in mm in the cut plane (x0, x1, z0, z1): what the particles may run through. The browser test reads it.
-// TODO(zeitverzoegerungsventil): wo Luft ist (die Browserprüfung liest es)
-const LUFTWEGE = [
-  [ENDE_L, STOPFEN.x0, ZA - R_SCHLAUCH_INNEN, ZA + R_SCHLAUCH_INNEN], [STOPFEN.x0, STOPFEN.xAbsatz, ZA - 4, ZA + 4],        // the left hose and fitting, the thread's bore
-  [STOPFEN.xAbsatz, X_SITZ_L - L_FASE, ZA - R_SITZ, ZA + R_SITZ], [X_SITZ_L - L_FASE, X_SITZ_L, ZA - R_FASE, ZA + R_FASE],   // the plug's seat bore and its cone
-  [X_SITZ_L, X_SITZ_R, ZA - R_KAM, ZA + R_KAM],                                                                             // the chamber
-  [X_SITZ_R, X_SITZ_R + L_FASE, ZA - R_FASE, ZA + R_FASE], [X_SITZ_R + L_FASE, X_GEW_R, ZA - R_SITZ, ZA + R_SITZ],         // the right seat
-  [X_GEW_R, LAENGE, ZA - 4, ZA + 4], [LAENGE, ENDE_R, ZA - R_SCHLAUCH_INNEN, ZA + R_SCHLAUCH_INNEN],                        // the right fitting's bore and hose
-  [XC - R_HALS, XC + R_HALS, Z_HALS, Z_GEW], [XC - 4, XC + 4, Z_GEW, HOEHE], [XC - R_SCHLAUCH_INNEN, XC + R_SCHLAUCH_INNEN, HOEHE, ENDE_O + 1],   // the neck, the outlet's fitting, the hose
-];
-
-// Where the browser test reads the drawn colour of each room: a point of air in the cut plane (mm), clear of every part.
-// TODO(zeitverzoegerungsventil): je ein Punkt Luft in jedem Raum für die gemessene Kontrastprüfung
-const MESSPUNKTE = {
-  L: [(STOPFEN.xAbsatz + X_SITZ_L - L_FASE) / 2, ZA],
-  R: [(X_SITZ_R + L_FASE + X_GEW_R) / 2, ZA],
-  A: [XC + 1.5, (Z_HALS + Z_GEW) / 2],
-};
+// --- The page (Paket B: the picture, the model's state and the automatic signal; air, sliders and texts follow in Paket C) ----------------------
+const UMDR = 3;                                    // turns of the needle screw the page starts with
+const P_VERS = 6;                                  // bar gauge, the supply
+const ANZEIGE = zvAnzeigeZeilen(zvAnzeige(zvRuhe(BAUARTEN[0], P_VERS, UMDR), ZV[BAUARTEN[0]], UMDR)).join("\n");
+const MESSPUNKTE = { Z: [11, 12], S: [26, 18], V: [46, ZA], A: [54.4, ZA + 3.5], T: [63, ZA + 3.5] };
 
 const KONSTANTEN = `
-const HUB = ${M.hub};
+const HUB = ${HUB};
+const P_VERS = ${P_VERS};
+const UMDR = ${UMDR};
+const P_VOLL = 6;
 const MESSPUNKTE = ${JSON.stringify(MESSPUNKTE)};
-const GEO = ${JSON.stringify({ LAENGE, HOEHE, HUB: M.hub, ZA })};
-const LUFTWEGE = ${JSON.stringify(LUFTWEGE)};
-const P_AUTO = ${P_AUTO};
-const P_VOLL = ${P_VOLL};
-const AUTO_SCHRITTE = ${JSON.stringify(AUTO_SCHRITTE)};
-const NACHLEUCHTEN = 0.5;   // s: a stream that has fallen silent fades out in this time, so that the short filling of the 50 cm³ can be seen`;
+const TELLER_MITTE = ${JSON.stringify(Object.fromEntries(Object.entries(TELLER_MITTE).map(([b, p]) => [b, p.map((v) => Math.round(v * 100) / 100)])))};
+const GEO = ${JSON.stringify({ LAENGE, HOEHE, HUB, ZA })};`;
 
-// What only the shuttle valve knows: the body's slide, the tones of the three rooms, the two routes of the particles, the
-// two sliders and the eight-step cycle. The frame, the readout, the automatic button, the slow motion, the half sections and
-// the handle of the browser test are figur/schnittseite.mjs.
-// TODO(zeitverzoegerungsventil): Laufzeit des Bauteils: Zustand, Hub, Raumtöne, Strom, Anzeige
 const eigenes = `
+${FEDER_LAUFZEIT}
 // --- the model drives everything -------------------------------------------
-const zustand = neuerZustand();
-let wunschL = 0;                      // bar, what the sliders say
-let wunschR = 0;
-let autoIndex = 0;
+let masse = ZV[BAUART_STANDARD];
+const zustand = zvRuhe(BAUART_STANDARD, P_VERS, UMDR);
+let signal = false;
+const hubTeile = Array.from(svg.querySelectorAll("[data-hub]"));
 
-const koerperTeile = Array.from(svg.querySelectorAll("[data-hub]"));
-const reglerL = document.getElementById("druck-links");
-const reglerR = document.getElementById("druck-rechts");
-const wertL = document.getElementById("druck-links-wert");
-const wertR = document.getElementById("druck-rechts-wert");
-
-// The automatic cycle: step 0 is "left on"; every click that switches it on starts there.
-function autoSetzen(i) {
-  autoIndex = i;
-  wunschL = AUTO_SCHRITTE[i][0] * P_AUTO;
-  wunschR = AUTO_SCHRITTE[i][1] * P_AUTO;
+// A variant is a different build: the model stands at rest in it, and the seat disc's number points at the disc this build has.
+function seiteBauart(name) {
+  masse = ZV[name];
+  Object.assign(zustand, zvRuhe(name, P_VERS, UMDR));
+  signal = false;
+  MITTE.teller = TELLER_MITTE[name];
 }
-function seiteAutoStart() { autoSetzen(0); }
-function seiteAutoSchritt() { autoSetzen((autoIndex + 1) % AUTO_SCHRITTE.length); zeichneBedienung(); }
+function seiteAutoStart() { signal = true; }
+function seiteAutoSchritt() { signal = !signal; }
+function seiteBedienung() {}
 
-function seiteBedienung() {
-  if (reglerL.value !== String(wunschL)) reglerL.value = String(wunschL);
-  if (reglerR.value !== String(wunschR)) reglerR.value = String(wunschR);
-  wertL.textContent = komma(wunschL.toFixed(1)) + " bar";
-  wertR.textContent = komma(wunschR.toFixed(1)) + " bar";
-}
-reglerL.addEventListener("input", () => { wunschL = reglerL.valueAsNumber; bedient(true); });
-reglerR.addEventListener("input", () => { wunschR = reglerR.valueAsNumber; bedient(true); });
-
-// The body slides between the seats; it stands home while the valve is taken apart.
-const hubMarke = (anteil) => (zustand.s * HUB * anteil).toFixed(3);
+// The piston, the seat discs and the spring follow the model's travel; they stand home while the module is taken apart.
+const hubMarke = (anteil) => (zustand.k * HUB * anteil).toFixed(3);
 function hubStellen(anteil) {
-  const dx = zustand.s * HUB * anteil;
+  const dx = zustand.k * HUB * anteil;
   const t = Math.abs(dx) > 1e-4 ? translateAlong(P, [dx, 0, 0]) : null;
-  for (const el of koerperTeile) { if (t) el.setAttribute("transform", t); else el.removeAttribute("transform"); }
+  for (const el of hubTeile) { if (t) el.setAttribute("transform", t); else el.removeAttribute("transform"); }
+  federnVerschieben(dx, "b");
 }
 
 // A room's tone follows its pressure: pale blue when it is vented, the strong blue from P_VOLL on, a mixture between.
 const rauTon = (F, p) => mische(F.abluft, F.druck, Math.min(1, Math.max(0, (p - AUSSEN) / P_VOLL)));
-// A stream is shown by the model's flow through its input (u: its share of the catalogue flow, vz: its direction); when the flow has
-// died away the picture lets it fade out in NACHLEUCHTEN, because the 50 cm³ fill within a few milliseconds.
-const nachFluss = { l: { u: 0, vz: 1 }, r: { u: 0, vz: 1 } };
-const nachGlanz = (a, q, dt) => {
-  const abgeklungen = Math.max(0, a.u - dt / NACHLEUCHTEN);
-  const u = Math.min(1, Math.abs(q) / OS_1_4.qn);
-  if (u > 0 && u >= abgeklungen) { a.u = u; a.vz = q < 0 ? -1 : 1; } else a.u = abgeklungen;
-};
 function zeichneLuft(dm, dt) {
   const F = luftFarben();
-  const q = durchfluss(zustand, OS_1_4);
-  // the largest flow of this frame's slices counts: the chamber fills within 2,6 ms, a frame is longer
-  nachGlanz(nachFluss.l, Math.abs(spitze.l) > Math.abs(q.links) ? spitze.l : q.links, dt);
-  nachGlanz(nachFluss.r, Math.abs(spitze.r) > Math.abs(q.rechts) ? spitze.r : q.rechts, dt);
-  spitze.l = 0;
-  spitze.r = 0;
-  const ton = { L: rauTon(F, zustand.pL), R: rauTon(F, zustand.pR), A: rauTon(F, zustand.p2) };
-  // a stream shows the pressure of where its air comes from: its input, or the chamber while the outlet vents through the input
-  const farbe = Object.assign({}, ton, { l: nachFluss.l.vz >= 0 ? ton.L : ton.A, r: nachFluss.r.vz >= 0 ? ton.R : ton.A });
-  setzeRaumFarben(farbe);
-  luftStroeme(dt, farbe, { l: nachFluss.l.vz * OS_1_4.qn * nachFluss.l.u, r: nachFluss.r.vz * OS_1_4.qn * nachFluss.r.u });
+  const o = zvOeffnung(zustand, masse);
+  const ton = { Z: rauTon(F, signal ? zustand.pVers : AUSSEN), S: rauTon(F, zustand.pS), V: rauTon(F, zustand.pVers), A: rauTon(F, zustand.p2), T: rauTon(F, AUSSEN) };
+  // a seat hole carries the tone of the room its air comes from: open, the supply (A) or the outlet (B); shut, the side the disc does not cover
+  ton.HA = o.zu > 0.5 || masse.bauart === "vz" ? ton.V : ton.A;
+  ton.HB = o.ab > 0.5 || masse.bauart === "vzo" ? ton.A : ton.T;
+  setzeRaumFarben(ton);
 }
 
-const anzeigeText = () => anzeigeZeilen(anzeige(zustand, OS_1_4)).join("\\n");
-const spitze = { l: 0, r: 0 };         // l/min, signed: the largest flow through each input in the frame's slices
+const anzeigeText = () => zvAnzeigeZeilen(zvAnzeige(zustand, masse, UMDR)).join("\\n");
 function modellSchritt(dm) {
-  const teile = 8;
-  for (let i = 0; i < teile; i += 1) {
-    schritt(zustand, OS_1_4, dm / teile, { pL: absolut(wunschL), pR: absolut(wunschR) });
-    const q = durchfluss(zustand, OS_1_4);
-    if (Math.abs(q.links) > Math.abs(spitze.l)) spitze.l = q.links;
-    if (Math.abs(q.rechts) > Math.abs(spitze.r)) spitze.r = q.rechts;
+  zvSchritt(zustand, masse, dm, { pVers: zvAbsolut(P_VERS), signal, umdrehungen: UMDR });
+}
+
+// The symbol beside the card: the row of fields slides, the reservoir fills, every part in the tone of its pressure.
+const symbolTon = (p) => (p - AUSSEN > 0.5 ? "stark" : "blass");
+function zeichneStets() {
+  for (const sym of symbole) {
+    const art = sym.dataset.bauart;
+    if (art !== bauart) continue;
+    const o = zvOeffnung(zustand, ZV[art]);
+    const p12 = signal ? zustand.pVers : AUSSEN;
+    zeitSymbolStellen(sym, {
+      anteil: zustand.k, offen: art === "vz" ? { a: o.zu, b: o.ab } : { a: o.ab, b: o.zu },
+      fuell: Math.min(1, Math.max(0, (zustand.pS - AUSSEN) / (zustand.pVers - AUSSEN))),
+      zufuhr: symbolTon(p12), drossel: symbolTon(p12), rueck: symbolTon(zustand.pS), speicher: symbolTon(zustand.pS), steuer: symbolTon(zustand.pS),
+    });
   }
 }
 
-// The symbol beside the card: the ball, and every part in the tone of its pressure.
-const symbolTon = (p) => (p - AUSSEN > 0.5 ? "stark" : "blass");
-function zeichneStets() {
-  for (const sym of symbole) wechselSymbolStellen(sym, { s: zustand.s, links: symbolTon(zustand.pL), rechts: symbolTon(zustand.pR), ausgang: symbolTon(zustand.p2) });
-}
-
-// A handle for the browser test and for screenshots.
+bauartStarten();
 figurStarten({
-  MASSE: OS_1_4,
+  MASSE: ZV,
   geometrie: GEO,
-  luftwege: LUFTWEGE,
   messpunkte: MESSPUNKTE,
-  bahn: (name) => stroeme[name].bahn,
-  // where a point of the cut plane (x along the bore, z up, in mm) is on the screen, in client pixels
-  bildPunkt(x, z) {
-    const q = iso([x, 0, z], P);
-    const pt = svg.createSVGPoint();
-    pt.x = q[0];
-    pt.y = q[1];
-    const r = pt.matrixTransform(svg.getScreenCTM());
-    return [r.x, r.y];
-  },
-  // the cut plane's millimetres (x along the bore, z up) from a position in the drawing: the inverse of the projection there
-  zuMm(x, y) {
-    const o = iso([0, 0, 0], P), ex = iso([1, 0, 0], P), ez = iso([0, 0, 1], P);
-    const a = ex[0] - o[0], b = ez[0] - o[0], c = ex[1] - o[1], d = ez[1] - o[1];
-    const det = a * d - b * c;
-    return [((x - o[0]) * d - b * (y - o[1])) / det, (a * (y - o[1]) - (x - o[0]) * c) / det];
-  },
-  P_AUTO,
   modell: () => zustand,
-  wunsch: () => [wunschL, wunschR],
-  zeitlupe: () => zeitlupe,
-  autoSchritt: () => autoIndex,
-  // the two input pressures in bar (gauge), the model settled at once: the picture of a state at rest, no particles
-  stelle(pL, pR) {
+  signal: () => signal,
+  ${BA.BAUART_HILFEN}
+  // a state of the build that is shown, at once: at rest (supply on, no signal) or actuated (reservoir full, piston across)
+  stelle(betaetigt) {
     stelleFest();
-    wunschL = pL;
-    wunschR = pR;
-    zustand.pL = absolut(pL);
-    zustand.pR = absolut(pR);
-    for (let i = 0; i < 60; i += 1) schritt(zustand, OS_1_4, 0.05, { pL: zustand.pL, pR: zustand.pR });
-    nachFluss.l.u = 0;
-    nachFluss.r.u = 0;
-    spitze.l = 0;
-    spitze.r = 0;
+    Object.assign(zustand, zvRuhe(bauart, P_VERS, UMDR));
+    signal = Boolean(betaetigt);
+    if (betaetigt) { zustand.pS = zustand.pVers; zustand.k = 1; zustand.ziel = 1; zustand.p2 = bauart === "vz" ? zustand.pVers : AUSSEN; }
     zeichneBedienung();
     zeichneModell(0, 0);
     zeichneStets();
     run();
   },
-  // the same as the sliders do: the pressures change and the model runs on (the cycle stops)
-  schalte(pL, pR) {
-    stoppeAuto();
-    wunschL = pL;
-    wunschR = pR;
-    bedient(false);
-  },
 });
 `;
 
 const live = SS.lebendSkript({
-  wurzel: WURZEL, P, MOVE, STAGGER, ansicht: ANSICHT, LEGENDE, BAHNEN, SEITE_VON: { l: "l", r: "r" },
-  ANZAHL: Object.fromEntries(Object.entries(BAHNEN).map(([name, b]) => [name, Math.max(6, Math.round(b.gesamt / 24))])),
-  VORNE: Object.keys(BAHNEN),                          // the streams run in front of everything: the fittings' bores are painted over the housing
+  wurzel: WURZEL, P, MOVE, STAGGER, ansicht: ANSICHT, LEGENDE, BAHNEN: {}, SEITE_VON: {}, ANZAHL: {}, VORNE: [],
   SKALA: { tempo: 0.25, tempoMax: 160, bezug: M.qn },
-  AUTO_TAKT: 0.3,                                      // model seconds: at the start's slow motion 1/10 that is 3 s a step
+  AUTO_TAKT: 4,                                      // model seconds between two automatic steps (Paket C sets the real cycle)
   raumDeckung: 0.97,
-  modelle: ["figur/ventil.mjs", "figur/zeitverzoegerungsventil.mjs"],
-  symbole: [WECHSEL_SYMBOL_LAUFZEIT],
+  modelle: ["figur/ventil.mjs", "figur/stromventil.mjs", "figur/zeitverzoegerungsventil.mjs"],
+  symbole: [SYMBOL_LAUFZEIT, ZEIT_SYMBOL_LAUFZEIT],
   konstanten: KONSTANTEN,
   eigenes,
+  bauarten: { standard: BAUARTEN[0], ids: BAUARTEN, legende: BA.legendeJeBauart(LEGENDE, BAUARTEN) },
 });
 
-const regler = (id, text, beschreibung) => SS.regler(schieber(id, text, { min: 0, max: P_MAX, step: 0.5, wert: 0, einheit: " bar", beschreibung, stellen: 1 }));
-const LEISTE = SS.leiste(
-  regler("druck-links", "Eingang links", "Druck am linken Eingang 1 in bar") + regler("druck-rechts", "Eingang rechts", "Druck am rechten Eingang 1 in bar"),
-  { zeitlupe: 10 });
+const ARTEN = [
+  { id: "vz", text: "VZ: Sperr-Ruhestellung", titel: "Einschaltverzögert: in Ruhe gesperrt, nach der Zeit durchgeschaltet" },
+  { id: "vzo", text: "VZO: Durchfluss-Ruhestellung", titel: "Ausschaltverzögert: in Ruhe durchgeschaltet, nach der Zeit gesperrt" },
+];
+const LEISTE = SS.leiste(BA.bauartSchalter({ arten: ARTEN, standard: BAUARTEN[0], beschriftung: "Bauart" }), { zeitlupe: 10 });
 
-// TODO(zeitverzoegerungsventil): der Hinweistext der Karte
-const INFO = "Stelle die beiden Eingänge ein oder lass die Automatik laufen: Der Gummikörper wandert zum Sitz des Eingangs mit dem niedrigeren Druck und sperrt ihn. "
-  + "Das kräftige Blau steht unter Druck, das blasse ist drucklos. Ein Klick auf einen Legendeneintrag hebt die Baugruppe hervor.";
-
-const BEIFIGUR = SS.schaltzeichenBlock({
-  // TODO(zeitverzoegerungsventil): das Schaltzeichen des Bauteils (figur/schaltzeichen.mjs) statt des Symbols der Bezugsseite
-  svg: wechselventilSymbol({ feld: 60 }).svg,
-  text: "Das Rechteck ist das Gehäuse, die Leitung die durchgehende Bohrung, die Kugel der Schaltkörper zwischen zwei Sitzen: Sie liegt am gesperrten Eingang. "
-    + "Beide Eingänge tragen die 1, der Ausgang die 2. Die Teile der Leitung zeigen nur zwei Töne: kräftig ab 0,5 bar, sonst blass; die Zeichnung daneben mischt die Töne nach dem Druck, darum sieht 3 bar dort anders aus als 6 bar. Eine Seite, die gesperrt ist, kann trotzdem unter Druck stehen.",
+const INFO = "Entwurf: die Zeichnung des Plattenmoduls. Mit dem Schalter wechselst du die Bauart; ein Klick auf einen Legendeneintrag hebt die Baugruppe hervor.";
+const BEIFIGUR = BA.schaltzeichenBauarten({
+  svgs: Object.fromEntries(ZV_BAUARTEN.map((b) => [b, zeitverzoegerungsSymbol({ feld: 60, bauart: b }).svg])),
+  text: "Entwurf (Text folgt).",
+  standard: BAUARTEN[0],
 });
+const LESETEXT = `<div class="lesetext"><p>Entwurf: Der Erklärtext folgt mit der Seite.</p></div>`;
 
-// --- The prose underneath ---------------------------------------------------------------------------
-const bar = (x) => absolut(x);
-const Q1 = durchfluss({ s: 0, pL: bar(0), pR: bar(6), p2: bar(5) }, M).gesamt;      // 1 bar over the open input: the catalogue's point
-const ms = Math.round(M.schaltzeit * 1000);
-// TODO(zeitverzoegerungsventil): der Erklärtext: Lehrer-Sprache, nur belegte Zahlen, Annahmen als solche
-const LESETEXT = `<div class="lesetext">
-<h2>Was man sieht</h2>
-<p>Das Zeitverzögerungsventil ist durch seine Mitte aufgeschnitten, nach dem Vorbild eines Schnittmodells von Bosch und mit den Daten des Festo-Ventils OS-1/4-B.
-Ein Block aus Aluminium hat eine <strong>durchgehende Bohrung</strong>. An ihren beiden Enden sitzen die zwei <strong>Eingänge</strong>, beide mit der Ziffer <strong>1</strong>; in der Mitte zweigt nach oben der <strong>Ausgang 2</strong> ab.
-Links steckt ein eingeschraubtes <strong>Verschlussstück</strong> mit einem <strong>O-Ring</strong> in der Bohrung (in der Schnittfläche bräunlich, anders schraffiert als der Block); es trägt den linken Sitz, den rechten Sitz bildet das Gehäuse selbst.
-Zwischen den Sitzen liegt lose der <strong>Schaltkörper</strong> aus Gummi, und um ihn herum bleibt ein Ringspalt frei, durch den die Luft zum Ausgang strömt.
-Quer durch den Block gehen zwei Bohrungen zur Befestigung. Das Gewinde G1/4 an allen drei Anschlüssen ist Katalogwert; die Maße der Zeichnung sind geschätzt und nachgezeichnet, die Kammer ist etwas weiter, der Körper etwas schlanker als beim Original, damit man den Spalt sieht.</p>
-
-<h2>ODER: die Wahrheitstabelle</h2>
-<p>Luft an <em>einem</em> Eingang oder an <em>beiden</em> kommt am Ausgang an; sind beide Eingänge drucklos, bleibt der Ausgang drucklos. „1“ heißt unter Druck, „0“ drucklos.</p>
-<table class="wahrheit">
-<caption>Wahrheitstabelle des Zeitverzögerungsventils (ODER)</caption>
-<thead><tr><th scope="col">Eingang links 1</th><th scope="col">Eingang rechts 1</th><th scope="col">Ausgang 2</th></tr></thead>
-<tbody>
-<tr><td>0</td><td>0</td><td>0</td></tr>
-<tr><td>1</td><td>0</td><td>1</td></tr>
-<tr><td>0</td><td>1</td><td>1</td></tr>
-<tr><td>1</td><td>1</td><td>1</td></tr>
-</tbody>
-</table>
-<p>Die Automatik spielt diese vier Fälle in acht Schritten durch: links an, beide an, links aus, beide aus, rechts an, beide an, rechts aus, beide aus. Mit den zwei Reglern stellst du jeden Fall selbst ein.</p>
-
-<h2>Der Schaltkörper: wer zuerst kommt</h2>
-<p>Der höhere Druck schiebt den Körper auf den Sitz des <strong>anderen</strong> Eingangs und sperrt ihn. So kann die Luft nur zum Ausgang und nicht in die andere Leitung entweichen. Im Modell wechselt der Körper erst ab ${komma(M.schaltdruck, 2)} bar Druckunterschied
-(angenommen: Haftreibung und Trägheit) und braucht ${ms} ms von Sitz zu Sitz (angenommen); in der Zeichnung ist sein Weg mit ${M.hub} mm größer als er ist, und die Zeitlupe, die mit ${komma(1 / 10, 1)}-facher Geschwindigkeit beginnt, macht die ${ms} ms sichtbar.</p>
-<p>Liegt an beiden Eingängen derselbe Druck an, bleibt der Körper, wo er ist: Das Signal, das <strong>zuerst</strong> kam, hat den anderen Eingang gesperrt und behält den Ausgang. Bei verschiedenem Druck sperrt der niedrigere Eingang. <strong>„Gesperrt“ heißt nicht „drucklos“:</strong> Ein gesperrter Eingang kann unter Druck stehen, zum Beispiel links 6 bar und rechts 3 bar; die Farbe der Leitung zeigt seinen Druck, der Körper zeigt, dass er nichts zum Ausgang durchlässt.
-Fallen beide Eingänge auf null, entlüftet der Ausgang über den offenen Eingang, der an einer drucklosen Leitung hängt.</p>
-
-<h2>Wozu das gut ist</h2>
-<p>Ein Zylinder soll oft von zwei Stellen aus bedient werden (zwei Taster) oder wahlweise von Hand und automatisch. Das Zeitverzögerungsventil führt die zwei Signalleitungen in eine zusammen, <strong>ohne dass sie sich gegenseitig belüften</strong>: Der gesperrte Eingang verhindert, dass Druckluft in die andere Leitung und von dort zurück in deren Taster oder Ventil strömt.
-Mit dem <a href="../Zweidruckventil/">Zweidruckventil</a> (UND: gleiche Bauform, aber der höhere Druck sperrt den <em>eigenen</em> Eingang, und der Ausgang bekommt den kleineren Druck) bildet es die Grundverknüpfungen der Pneumatik; wie ein Ventil von einem Signal geschaltet wird, zeigt die Seite zum <a href="../Wegeventil-3-2/">3/2-Wegeventil</a>, und was am Ausgang meist hängt, ein Zylinder, die Seite zum <a href="../Zylinder-Doppeltwirkend/">doppeltwirkenden Zylinder</a>.</p>
-<p class="formel">
-Offener Eingang, ${komma(1, 0)} bar Druckabfall zum Ausgang: <strong>${Q1} l/min</strong> (Katalog: Normnenndurchfluss)<br>
-gesperrter Eingang: <strong>0 l/min</strong> in beide Richtungen
-</p>
-<p class="hinweis">Alle Zahlen kommen aus dem Modell, das auch den Körper und die Farben bewegt. Katalogwerte sind nur ${M.qn} l/min bei ${komma(M.bezugsDp, 0)} bar Druckabfall, G1/4, ${komma(M.nennweite, 1)} mm Nennweite und 1 bis 10 bar Betriebsdruck (die Regler gehen bis ${P_MAX} bar).
-Alles andere ist angenommen: Der Durchfluss wächst im Modell linear mit dem Druckabfall (bei 6 bar Druckabfall wären das ${durchfluss({ s: 0, pL: bar(0), pR: bar(6), p2: bar(0) }, M).gesamt} l/min, ein echtes Ventil drosselt dann ab), die ${komma(M.volumen2 / 1000, 0)} cm³ hinter dem Ausgang, der Schaltdruck und die Schaltzeit.
-Ein echtes Zeitverzögerungsventil kann beim Umschalten einen kleinen Druckstoß zeigen (nicht belegt); das Modell hat keinen. Die Teilchen sind nur beim Füllen und Entlüften zu sehen, das im Modell nach wenigen Millisekunden vorbei ist; die Zeichnung lässt sie ${komma(0.5, 1)} s nachleuchten. Die Anleitung zur Figur nennt alles einzeln.</p>
-<a class="zurueck" href="../">← Zurück zur Übersicht</a>
-</div>`;
-
-const TABELLE_CSS = `.lesetext table.wahrheit { border-collapse: collapse; margin: 0 0 11px; max-width: 100%; font-variant-numeric: tabular-nums }
-.lesetext table.wahrheit caption { text-align: left; font-size: 12.5px; padding-bottom: 5px; color: color-mix(in srgb, currentColor 80%, transparent) }
-.lesetext table.wahrheit th, .lesetext table.wahrheit td { border: 1px solid color-mix(in srgb, currentColor 30%, transparent); padding: 6px 12px; text-align: center }
-.lesetext table.wahrheit th { background: var(--anatomy-card); color: var(--anatomy-strong); font-weight: 600; line-height: 1.3 }`;
-const EIGENES_CSS = `${VS.CSS}\n.kammer { opacity: .97 }\n${WECHSEL_SYMBOL_CSS}\n${SS.CSS}\n${SS.GUMMI_CSS}\n${TABELLE_CSS}`;
 SS.seiteSchreiben({
   ziel: ZIEL,
-  css: EIGENES_CSS,
+  css: `${VS.CSS}\n.kammer { opacity: .97 }\n${ZEIT_SYMBOL_CSS}\n${SS.CSS}\n${SS.GUMMI_CSS}\n${BA.BAUART_CSS}`,
   titel: "Zeitverzögerungsventil – Pneumatik",
   kartenTitel: "Zeitverzögerungsventil",
-  // TODO(zeitverzoegerungsventil): der Hinweis der Karte; ENTWURF und die Aufgabenmarke in der Klammer erst entfernen, wenn die Seite vorzeigbar ist (die Wächter in pages.yml und im Test sehen daran, dass sie nicht veröffentlicht werden darf)
-  hinweis: "ENTWURF – nicht veröffentlichen (TODO(zeitverzoegerungsventil)) · Eingänge, Automatik, Zeitlupe, zerlegen",
+  // ENTWURF stays until the page is presentable (the guards in pages.yml and the test read it)
+  hinweis: "ENTWURF – nicht veröffentlichen (TODO(zeitverzoegerungsventil)) · Bauart wählen, zerlegen",
   anzeige: ANZEIGE,
   schluessel: [
     { mark: "blue", label: "Kräftiges Blau: Druckluft unter Druck" },
     { mark: "dotted", label: "Blasses Blau: drucklos; dazwischen Mischtöne nach dem Druck" },
-    { mark: "lit", label: "Schaltkörper – er liegt am gesperrten Eingang" },
-    { mark: "dim", label: "Alle Teile sind durch die Mitte aufgeschnitten; Hub, Spalt und O-Ring sind überhöht" },
+    { mark: "lit", label: "Sitzteller aus Gummi – schwarz" },
+    { mark: "dim", label: "Alle Teile sind durch die Mitte aufgeschnitten; Hub und Maße sind überhöht oder geschätzt" },
   ],
-  // TODO(zeitverzoegerungsventil): Bildunterschrift
-  caption: "Zeitverzögerungsventil, G1/4 (Vorbild Festo OS-1/4-B), im Schnitt durch die Mitte: Der Gummikörper liegt lose zwischen zwei Sitzen. Der höhere Druck an einem Eingang schiebt ihn auf den Sitz des anderen und sperrt ihn; die Luft des anderen Eingangs strömt durch den Spalt um den Körper zum Ausgang.",
+  caption: "Zeitverzögerungsventil als Plattenmodul (Vorbild Festo VZ und VZO) im Schnitt durch die Mitte, das Innere nachgezeichnet nach dem Funktionsschaltbild: Drossel mit Rückschlagventil, Speicher, Steuerkolben, Sitzteller und Feder.",
   svg,
   leiste: LEISTE,
   legende: LEGENDE,
   infoText: INFO,
   lesetext: LESETEXT,
   laufzeit: live,
-  buehneLabel: "Zeitverzögerungsventil im Schnitt: Sitze, Schaltkörper, Verschlussstück und Baugruppen",
+  buehneLabel: "Zeitverzögerungsventil im Schnitt: Drossel, Speicher, Steuerkolben, Sitzteller, Feder und Baugruppen",
   beiFigur: BEIFIGUR,
 });
 
+console.log(FEDER_TEXT);
+// The piston at the end of its travel (the model's k = 1), checked with `--apart` (or `--hub` alone). The moving parts shifted by HUB must still clear the
+// housing and each other (the spring is compressed, not shifted, so it is left out; the discs must end exactly on the wall they close, not in it).
+if (process.argv.includes("--apart") || process.argv.includes("--hub")) {
+  for (const it of R.items) if (it.variante) for (const sh of it.shapes) sh.variante = it.variante;
+  let summe = 0;
+  for (const b of BAUARTEN) {
+    const koerper = R.solids.filter((sh) => (!sh.variante || sh.variante === b) && sh.piece !== "feder")
+      .map((sh) => ({ ...sh, move: ["kolben", "teller"].includes(sh.piece) ? [HUB, 0, 0] : [0, 0, 0] }));
+    const probleme = A.solidClearances(koerper, { state: 1 });
+    for (const q of probleme.slice(0, 20)) console.log(`  ${b}: ${q.a ?? q.one ?? ""} × ${q.b ?? q.two ?? ""}  ${JSON.stringify(q).slice(0, 150)}`);
+    summe += probleme.length;
+  }
+  console.log(summe ? `betätigt: ${summe} Durchdringungen` : "betätigt: sauber");
+  if (summe) process.exitCode = 1;
+}
 ST.ende({
   ziel: ZIEL,
   mitte: ANSICHT.MITTE,
   view1: ANSICHT.VIEW1,
+  bauarten: BAUARTEN,
   allow: [
     // Parts that stand in a half-cut hole of the housing: the cut face is in front of their back half
     // and behind their front half, so no drawing order is right. The housing is drawn first and its
     // hollows are painted over the cut face, which is what the eye expects.
-    ["gehaeuse.koerper", "stopfen.*"], ["gehaeuse.koerper", "oring.*"], ["gehaeuse.koerper", "koerper.*"],
-    ["stopfen.*", "oring.*"], ["oring.*", "oring.*"], ["gehaeuse.koerper", "anschluss1l.*"], ["gehaeuse.koerper", "anschluss1r.*"], ["gehaeuse.koerper", "anschluss2.*"],
+    ["gehaeuse.koerper", "kolben.*"], ["gehaeuse.koerper", "teller.*"], ["gehaeuse.koerper", "feder.*"], ["gehaeuse.koerper", "kugel.*"],
+    ["gehaeuse.koerper", "drossel.*"], ["gehaeuse.koerper", "kappe6.*"], ["gehaeuse.koerper", "nippel*"], ["gehaeuse.koerper", "leitung.*"],
+    ["kolben.*", "teller.*"],
   ],
   crowd: [],
-  // The section of a whole fitting with its hose stub hangs on the stub's item; the other parts of the fitting
-  // and the hose have bodies of their own.
-  cover: ["anschluss1l.gewinde", "anschluss1r.gewinde", "anschluss2.gewinde", "oring.schnur:0"],
+  // The section of a whole nipple with its hose stub hangs on the nipple's first item.
+  cover: ["nippel12.gewinde", "nippel1.gewinde", "nippel2.gewinde", "nippel3.gewinde", "drossel.zapfen", "schutzkappe.wand"],
 });

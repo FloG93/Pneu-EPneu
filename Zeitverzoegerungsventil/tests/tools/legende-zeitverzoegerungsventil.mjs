@@ -1,29 +1,49 @@
 // The legend of this component: the only place its texts live. The buttons, the explanation
 // line during the take-apart run and the leader-line numbers all read these entries, and the
 // page test counts them and the sentences. Every number comes from the model that moves the
-// parts (figur/zeitverzoegerungsventil.mjs). The entries keep the numbers of the specification; the
-// take-apart order is the one in the build script (outside first).
-// What the catalogue gives (Festo OS-1/4-B) is said as such; what is derived, assumed or
-// redrawn from the Bosch cutaway model says so.
-import { OS_1_4 as M } from "../../../figur/zeitverzoegerungsventil.mjs";
+// parts (figur/zeitverzoegerungsventil.mjs). The take-apart order is the one in the build script
+// (outside first). What the catalogue gives (Festo VZ / VZO, catalogue 2025/01) is said as such;
+// the inside is redrawn after the function diagram, because no section of the real valve is published.
+import { ZV_VZ as M, ZV_VZO as MO } from "../../../figur/zeitverzoegerungsventil.mjs";
 import { kommaZahl as komma } from "../../../figur/seite.mjs";
 
 const ms = Math.round(M.schaltzeit * 1000);
 
-// TODO(zeitverzoegerungsventil): die Legende: jedes sichtbare Teil der Quelle, je Eintrag mindestens zwei Sätze, Zahlen aus dem Modell
+// Entries with `bauart: { vzo: { name, satz } }` read differently in the off-delay build; the others are the same in both.
 export const LEGENDE = [
-  { nr: "01", piece: "anschluss2", name: "Anschluss 2 oben mit Verschraubung und Schlauch",
-    satz: "Der Ausgang liegt oben in der Mitte: eine Steckverschraubung G1/4 mit einem kurzen Schlauchstück, hier nach wenigen Zentimetern abgeschnitten. Von hier geht die Luft weiter zum Verbraucher, zum Beispiel zum Steuerkolben eines Ventils. Der Lösering am Ende der Verschraubung gibt den Schlauch frei, wenn man ihn eindrückt." },
-  { nr: "02", piece: "anschluss1l", name: "Anschluss 1 links mit Verschraubung und Schlauch",
-    satz: "Der erste Eingang sitzt am linken Ende der Durchgangsbohrung. Die Verschraubung ist ins Verschlussstück geschraubt, daran steckt die Signalleitung von einem Taster oder Ventil. Beide Eingänge tragen die Ziffer 1, denn sie sind gleichwertig: Das Ventil macht keinen Unterschied zwischen links und rechts." },
-  { nr: "03", piece: "anschluss1r", name: "Anschluss 1 rechts mit Verschraubung und Schlauch",
-    satz: "Der zweite Eingang liegt am rechten Ende der Bohrung; seine Verschraubung sitzt unmittelbar im Gewinde des Gehäuses, ohne Verschlussstück. Auch hier steckt die Signalleitung im Schlauchstück. Alle drei Anschlüsse haben das Gewinde G1/4 (Katalog), und der Durchfluss über jeden Eingang ist gleich groß, denn das Ventil ist spiegelbildlich aufgebaut (angenommen)." },
-  { nr: "04", piece: "stopfen", name: "Verschlussstück mit Sitz",
-    satz: `Das Verschlussstück ist links in das Gehäuse geschraubt, so wie es das Bosch-Schnittmodell zeigt; durch diese Seite lässt sich der Schaltkörper einlegen. Sein Innenende trägt den linken Sitz, eine Bohrung mit Ø ${komma(M.nennweite)} mm und einer Fase, auf die sich der Körper legt (Nennweite laut Katalog, die Form dem Schnittmodell nachgezeichnet). Außen dichtet ein O-Ring in einer Nut.` },
-  { nr: "05", piece: "oring", name: "O-Ring",
-    satz: "Der O-Ring aus NBR sitzt in der Nut des Verschlussstücks und dichtet es gegen die Gehäusebohrung ab: Ohne ihn würde die Luft außen am Verschlussstück vorbei ins Freie gehen. Er ist klein und fährt beim Zerlegen mit dem Verschlussstück, hat aber seine eigene Nummer. Im Schnitt sieht man ihn als zwei Kreise." },
-  { nr: "06", piece: "koerper", name: "Schaltkörper (Gummi)",
-    satz: `Der Schaltkörper ist ein tonnenförmiges Gummiteil, das lose in der Kammer liegt. Der höhere Druck schiebt ihn gegen den Sitz des anderen Eingangs und sperrt ihn; die Luft strömt außen um den Körper herum zum Ausgang. Im Modell wechselt er erst ab ${komma(M.schaltdruck)} bar Druckunterschied (angenommen) und braucht ${ms} ms für den Weg von Sitz zu Sitz (angenommen); die ${M.hub} mm Hub sind in der Zeichnung überhöht.` },
-  { nr: "07", piece: "gehaeuse", name: "Gehäuse mit Ausgangsbohrung und Befestigungsbohrungen",
-    satz: `Das Gehäuse (Aluminium, 110 g laut Katalog) ist ein Block mit einer durchgehenden Bohrung; der Ausgang zweigt in der Mitte nach oben ab und trägt das große Gewinde G1/4. Zwei Bohrungen quer zum Block dienen der Befestigung. Der Katalog nennt ${M.qn} l/min bei 1 bar Druckabfall und 1 bis 10 bar Betriebsdruck. Die Maße sind dem Bosch-Schnittmodell nachgezeichnet, nicht vermessen.` },
+  { nr: "01", piece: "nippel", name: "Stecknippel PK-3 mit Schlauchstücken (1, 2, 3, 12)",
+    satz: "Unten am Plattenmodul sitzen vier Stecknippel für Kunststoffschlauch PK-3 (Katalog): 12 für das Signal, 1 für die Versorgung, 2 für den Ausgang und 3 für die Abluft. "
+      + "Der Schlauch wird auf die Rippe des Nippels gesteckt; hier ist er nach wenigen Zentimetern abgeschnitten. "
+      + "Die Form der Nippel ist nachgezeichnet, die Maße sind geschätzt." },
+  { nr: "02", piece: "schutzkappe", name: "Schutzkappe der Drossel",
+    satz: "Die Schutzkappe deckt oben den Kopf der Einstellschraube ab (Katalog: Teil [3], Gewinde M10x1). Sie hält Schmutz fern und verhindert, dass die Zeit versehentlich verstellt wird. "
+      + "Zum Einstellen nimmt man sie ab; ihre Wandstärke ist in der Zeichnung angenommen." },
+  { nr: "03", piece: "kappe6", name: "Verschlusskappe an Anschluss 6",
+    satz: "Anschluss 6 führt direkt in den Speicher und ist ab Werk mit einer Verschlusskappe zu (Katalog: Teil [2]). "
+      + "Nimmt man sie ab und hängt einen zusätzlichen Druckluftspeicher an, wächst das Volumen: Zehn Kubikzentimeter mehr verlängern die Verzögerung um etwa 5 Sekunden (Katalog)." },
+  { nr: "04", piece: "drossel", name: "Einstellschraube mit Nadelspitze (Drossel)",
+    satz: "Mit der Einstellschraube wird die Zeit gewählt: Ihre Nadelspitze steckt in einer kleinen Öffnung und lässt je nach Stellung mehr oder weniger Luft in den Speicher. "
+      + `Ganz herausgedreht füllt sich der Speicher schnell, die Verzögerung beträgt etwa ${komma(M.verzMin)} Sekunden; ganz hineingedreht dauert es etwa ${komma(M.verzMax)} Sekunden (Katalog: 0,25 bis 5 Sekunden). `
+      + "Die Nadel der Zeichnung ist nachgezeichnet, der Weg überhöht." },
+  { nr: "05", piece: "kugel", name: "Rückschlagkugel (Umgehung der Drossel)",
+    satz: "Parallel zur Drossel liegt ein Rückschlagventil, hier als Kugel gezeichnet (Katalog: Rückschlagventil im Schaltzeichen). Beim Füllen des Speichers sperrt es, die Luft muss durch die enge Drossel. "
+      + `Fällt das Signal weg, hebt die Luft aus dem Speicher die Kugel ab und entweicht frei: Deshalb ist die Rückstellung mit ${Math.round(M.rueckMs)} Millisekunden (VZ) und ${Math.round(MO.rueckMs)} Millisekunden (VZO) so viel schneller als die eingestellte Zeit.` },
+  { nr: "06", piece: "teller", name: "Sitzteller (einer, zwischen den Sitzen)",
+    satz: "Das 3/2-Ventil ist ein Sitzventil: Ein Teller aus Dichtgummi sitzt auf dem Stößel und schließt mit seinen Flächen abwechselnd den Sitz zu Anschluss 1 und den Sitz zu Anschluss 3. "
+      + "Im Ruhezustand (Sperr-Ruhestellung, VZ) liegt er am Sitz von 1: Die Versorgung ist gesperrt, und 2 ist über 3 entlüftet. Schaltet der Kolben, legt er sich an den Sitz von 3 und öffnet 1 nach 2. "
+      + "Die Teller der Zeichnung sind nachgezeichnet, die Hübe überhöht.",
+    bauart: { vzo: { name: "Zwei Sitzteller (außen an den Sitzen)",
+      satz: "Beim VZO sitzen zwei Teller auf dem Stößel, jeder außerhalb seines Sitzes: Im Ruhezustand ist der Sitz von 1 offen und der Sitz von 3 vom rechten Teller zu, also läuft die Luft von 1 nach 2 (Durchfluss-Ruhestellung). "
+        + "Schaltet der Kolben nach rechts, schließt der linke Teller den Sitz von 1, und der rechte gibt 3 frei: 2 wird entlüftet. "
+        + "Gehäuse, Kolben, Feder und Zeitglied sind gleich; nur die Teller sitzen anders." } } },
+  { nr: "07", piece: "kolben", name: "Steuerkolben mit Stößel",
+    satz: `Der Steuerkolben links hängt am Speicher: Steigt dort der Druck über die Schaltschwelle (im Modell ${komma(M.schaltdruck)} bar Überdruck, angenommen), schiebt er den Stößel gegen die Feder nach rechts. `
+      + `Er braucht dafür ${ms} Millisekunden (angenommen); in der Zeichnung ist sein Weg größer als im echten Ventil. Am rechten Ende des Stößels sitzt der Federteller.` },
+  { nr: "08", piece: "feder", name: "Rückstellfeder",
+    satz: "Die Feder rechts drückt den Stößel in die Ruhelage zurück, sobald der Druck im Speicher unter die Rückstellschwelle fällt (Katalog: Rückstellung durch eine mechanische Feder). "
+      + "Sie wird beim Schalten zusammengedrückt; ihre Maße sind geschätzt." },
+  { nr: "09", piece: "gehaeuse", name: "Gehäuse mit Speicherraum und Sitzen",
+    satz: "Das Gehäuse (Zink-Druckguss, Katalog) enthält den Speicher, die Kanäle von 12 zur Drossel, die Kammern der Anschlüsse 1, 2 und 3 und die beiden Sitzwände. "
+      + "Im Katalog ist es ein Plattenmodul mit Grundplatte und aufgesetztem Ventilkörper; hier ist beides als ein Block nachgezeichnet. "
+      + "Ein Schnitt des echten Innenaufbaus ist nicht veröffentlicht; die Zeichnung folgt dem Funktionsschaltbild." },
 ];
